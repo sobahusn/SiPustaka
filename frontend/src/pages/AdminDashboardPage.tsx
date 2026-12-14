@@ -1,16 +1,30 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX, X } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { AppShell } from '@/components/AppShell'
-import { Button as MotionButton } from '@/components/motion/button/base'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/motion/tabs'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { useToast } from '@/context/ToastContext'
-import { useCachedQuery } from '@/hooks/useCachedQuery'
-import { api } from '@/lib/api'
-import { formatRupiah, getShortBookTitle } from '@/lib/bookUtils'
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserCheck,
+  UserX,
+  X,
+} from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AppShell } from "@/components/AppShell";
+import { Button as MotionButton } from "@/components/motion/button/base";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/motion/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/context/ToastContext";
+import { useCachedQuery } from "@/hooks/useCachedQuery";
+import { api } from "@/lib/api";
+import { formatRupiah, getShortBookTitle } from "@/lib/bookUtils";
 import {
   applyLoanCreatedPatch,
   applyLoanReturnedPatch,
@@ -22,242 +36,300 @@ import {
   upsertLoanInCache,
   upsertReservationInCache,
   upsertUserInCache,
-} from '@/lib/cache'
-import { cn } from '@/lib/utils'
-import type { Book, Category, Loan, PaginatedBooks, ReportSummary, Reservation, User } from '@/types'
+} from "@/lib/cache";
+import { cn } from "@/lib/utils";
+import type {
+  Book,
+  Category,
+  Loan,
+  PaginatedBooks,
+  ReportSummary,
+  Reservation,
+  User,
+} from "@/types";
 
 interface BookFormState {
-  isbn: string
-  judul: string
-  penulis: string
-  penerbit: string
-  tahun_terbit: number
-  lokasi_rak: string
-  stok_total: number
-  stok_tersedia: number
-  category_id: number
+  isbn: string;
+  judul: string;
+  penulis: string;
+  penerbit: string;
+  tahun_terbit: number;
+  lokasi_rak: string;
+  stok_total: number;
+  stok_tersedia: number;
+  category_id: number;
 }
 
 function toIsoDateLocal(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function getTimelineDays(): { iso: string; label: string; isToday: boolean }[] {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-  const base = new Date()
-  base.setHours(0, 0, 0, 0)
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+  ];
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
   return Array.from({ length: 12 }).map((_, idx) => {
-    const d = new Date(base)
-    d.setDate(base.getDate() + idx)
+    const d = new Date(base);
+    d.setDate(base.getDate() + idx);
     return {
       iso: toIsoDateLocal(d),
-      label: idx === 0 ? 'Hari ini' : `${d.getDate()} ${months[d.getMonth()]}`,
+      label: idx === 0 ? "Hari ini" : `${d.getDate()} ${months[d.getMonth()]}`,
       isToday: idx === 0,
-    }
-  })
+    };
+  });
 }
 
-function getRemainingLabel(dueDateStr: string): { text: string; overdue: boolean } {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const due = new Date(dueDateStr)
-  due.setHours(0, 0, 0, 0)
-  const diff = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-  if (diff < 0) return { text: `Terlambat ${Math.abs(diff)} hari`, overdue: true }
-  if (diff === 0) return { text: 'Hari ini', overdue: false }
-  return { text: `${diff} hari lagi`, overdue: false }
+function getRemainingLabel(dueDateStr: string): {
+  text: string;
+  overdue: boolean;
+} {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDateStr);
+  due.setHours(0, 0, 0, 0);
+  const diff = Math.round(
+    (due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+  );
+  if (diff < 0)
+    return { text: `Terlambat ${Math.abs(diff)} hari`, overdue: true };
+  if (diff === 0) return { text: "Hari ini", overdue: false };
+  return { text: `${diff} hari lagi`, overdue: false };
 }
 
 export function AdminDashboardPage() {
-  const { notify } = useToast()
-  const reduce = useReducedMotion() ?? false
+  const { notify } = useToast();
+  const reduce = useReducedMotion() ?? false;
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [manageTab, setManageTab] = useState('booking')
+  const [searchQuery, setSearchQuery] = useState("");
+  const [manageTab, setManageTab] = useState("booking");
 
   const { data: summary } = useCachedQuery<ReportSummary>(
-    'reports:summary',
+    "reports:summary",
     () => api.reports.summary(),
     DEFAULT_TTL_MS,
-  )
+  );
   const { data: booksPage } = useCachedQuery<PaginatedBooks>(
-    'books:all',
+    "books:all",
     () => api.books.list({ limit: 100 }),
     DEFAULT_TTL_MS,
-  )
+  );
   const { data: categoriesData } = useCachedQuery<Category[]>(
-    'categories:all',
+    "categories:all",
     () => api.categories.list(),
     CATEGORIES_TTL_MS,
-  )
+  );
   const { data: membersData } = useCachedQuery<User[]>(
-    'users:members',
-    () => api.users.list({ role: 'member' }),
+    "users:members",
+    () => api.users.list({ role: "member" }),
     DEFAULT_TTL_MS,
-  )
+  );
   const { data: loansData } = useCachedQuery<Loan[]>(
-    'loans:all',
+    "loans:all",
     () => api.loans.list(),
     DEFAULT_TTL_MS,
-  )
+  );
   const { data: reservationsData } = useCachedQuery<Reservation[]>(
-    'reservations:all',
+    "reservations:all",
     () => api.reservations.list(),
     DEFAULT_TTL_MS,
-  )
+  );
 
-  const books = booksPage?.items ?? []
-  const categories = categoriesData ?? []
-  const members = membersData ?? []
-  const loans = loansData ?? []
-  const reservations = reservationsData ?? []
+  const books = useMemo(() => booksPage?.items ?? [], [booksPage?.items]);
+  const categories = categoriesData ?? [];
+  const members = membersData ?? [];
+  const loans = useMemo(() => loansData ?? [], [loansData]);
+  const reservations = useMemo(
+    () => reservationsData ?? [],
+    [reservationsData],
+  );
 
-  const [loanUserId, setLoanUserId] = useState('')
-  const [loanBookId, setLoanBookId] = useState('')
+  const [loanUserId, setLoanUserId] = useState("");
+  const [loanBookId, setLoanBookId] = useState("");
 
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [editingBook, setEditingBook] = useState<Book | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [bookForm, setBookForm] = useState<BookFormState>({
-    isbn: '',
-    judul: '',
-    penulis: '',
-    penerbit: '',
+    isbn: "",
+    judul: "",
+    penulis: "",
+    penerbit: "",
     tahun_terbit: 2024,
-    lokasi_rak: 'RAK-A1',
+    lokasi_rak: "RAK-A1",
     stok_total: 1,
     stok_tersedia: 1,
     category_id: 1,
-  })
-  const [newCategoryName, setNewCategoryName] = useState('')
+  });
+  const [newCategoryName, setNewCategoryName] = useState("");
 
   useEffect(() => {
-    if (!drawerOpen) return
+    if (!drawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [drawerOpen])
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
-  const timelineDays = useMemo(() => getTimelineDays(), [])
-  const q = searchQuery.trim().toLowerCase()
+  const timelineDays = useMemo(() => getTimelineDays(), []);
+  const q = searchQuery.trim().toLowerCase();
 
   const activeLoans = useMemo(
     () =>
       loans.filter((l) => {
-        if (l.status === 'dikembalikan') return false
-        if (!q) return true
+        if (l.status === "dikembalikan") return false;
+        if (!q) return true;
         return (
           (l.book_judul?.toLowerCase().includes(q) ?? false) ||
           (l.user_nama?.toLowerCase().includes(q) ?? false) ||
           l.kode_transaksi.toLowerCase().includes(q)
-        )
+        );
       }),
     [loans, q],
-  )
+  );
 
   const returnedLoans = useMemo(
-    () => loans.filter((l) => l.status === 'dikembalikan').slice(0, 5),
+    () => loans.filter((l) => l.status === "dikembalikan").slice(0, 5),
     [loans],
-  )
+  );
 
   const filteredBooks = useMemo(() => {
-    if (!q) return books
+    if (!q) return books;
     return books.filter(
       (b) =>
         b.judul.toLowerCase().includes(q) ||
         b.penulis.toLowerCase().includes(q) ||
         b.isbn.toLowerCase().includes(q),
-    )
-  }, [books, q])
+    );
+  }, [books, q]);
 
   const pendingReservations = useMemo(
-    () => reservations.filter((r) => r.status === 'menunggu'),
+    () => reservations.filter((r) => r.status === "menunggu"),
     [reservations],
-  )
+  );
 
   const handleCreateLoan = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!loanUserId || !loanBookId) return
+    e.preventDefault();
+    if (!loanUserId || !loanBookId) return;
     try {
       const res = await api.loans.create({
         user_id: Number(loanUserId),
         book_id: Number(loanBookId),
-      })
-      applyLoanCreatedPatch(res)
-      notify('Peminjaman dicatat', 'Transaksi peminjaman baru berhasil dibuat.', 'success')
-      setLoanUserId('')
-      setLoanBookId('')
+      });
+      applyLoanCreatedPatch(res);
+      notify(
+        "Peminjaman dicatat",
+        "Transaksi peminjaman baru berhasil dibuat.",
+        "success",
+      );
+      setLoanUserId("");
+      setLoanBookId("");
     } catch (err) {
-      notify('Gagal mencatat peminjaman', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal mencatat peminjaman",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleReturnBook = async (loanId: number) => {
     try {
-      const res = await api.loans.returnBook(loanId)
-      applyLoanReturnedPatch(res)
+      const res = await api.loans.returnBook(loanId);
+      applyLoanReturnedPatch(res);
       const msg =
         res.loan.denda > 0
           ? `Buku dikembalikan dengan denda ${formatRupiah(res.loan.denda)}.`
-          : 'Buku dikembalikan tepat waktu tanpa denda.'
-      notify('Pengembalian diproses', msg, 'success')
+          : "Buku dikembalikan tepat waktu tanpa denda.";
+      notify("Pengembalian diproses", msg, "success");
     } catch (err) {
-      notify('Gagal memproses pengembalian', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal memproses pengembalian",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handlePayFine = async (loanId: number) => {
     try {
-      const res = await api.loans.payFine(loanId)
-      upsertLoanInCache(res.loan)
-      notify('Denda lunas', 'Status pembayaran denda diperbarui.', 'success')
+      const res = await api.loans.payFine(loanId);
+      upsertLoanInCache(res.loan);
+      notify("Denda lunas", "Status pembayaran denda diperbarui.", "success");
     } catch (err) {
-      notify('Gagal melunasi denda', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal melunasi denda",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleApproveReservation = async (resId: number) => {
     try {
-      const res = await api.reservations.approve(resId)
-      applyLoanCreatedPatch(res)
-      notify('Booking disetujui', 'Reservasi dikonversi menjadi peminjaman aktif.', 'success')
+      const res = await api.reservations.approve(resId);
+      applyLoanCreatedPatch(res);
+      notify(
+        "Booking disetujui",
+        "Reservasi dikonversi menjadi peminjaman aktif.",
+        "success",
+      );
     } catch (err) {
-      notify('Gagal menyetujui booking', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal menyetujui booking",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleCancelReservation = async (resId: number) => {
     try {
-      const res = await api.reservations.cancel(resId)
-      upsertReservationInCache(res.reservation)
-      notify('Booking dibatalkan', 'Reservasi berhasil dibatalkan.', 'info')
+      const res = await api.reservations.cancel(resId);
+      upsertReservationInCache(res.reservation);
+      notify("Booking dibatalkan", "Reservasi berhasil dibatalkan.", "info");
     } catch (err) {
-      notify('Gagal membatalkan booking', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal membatalkan booking",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const openAddBook = () => {
-    setEditingBook(null)
+    setEditingBook(null);
     setBookForm({
-      isbn: '',
-      judul: '',
-      penulis: '',
-      penerbit: '',
+      isbn: "",
+      judul: "",
+      penulis: "",
+      penerbit: "",
       tahun_terbit: new Date().getFullYear(),
-      lokasi_rak: 'RAK-A1',
+      lokasi_rak: "RAK-A1",
       stok_total: 3,
       stok_tersedia: 3,
       category_id: categories[0]?.id ?? 1,
-    })
-    setDrawerOpen(true)
-  }
+    });
+    setDrawerOpen(true);
+  };
 
   const openEditBook = (book: Book) => {
-    setEditingBook(book)
+    setEditingBook(book);
     setBookForm({
       isbn: book.isbn,
       judul: book.judul,
@@ -268,79 +340,119 @@ export function AdminDashboardPage() {
       stok_total: book.stok_total,
       stok_tersedia: book.stok_tersedia,
       category_id: book.category_id,
-    })
-    setDrawerOpen(true)
-  }
+    });
+    setDrawerOpen(true);
+  };
 
   const handleSaveBook = async (e: FormEvent) => {
-    e.preventDefault()
+    e.preventDefault();
     try {
       if (editingBook) {
-        const res = await api.books.update(editingBook.id, bookForm)
-        upsertBookInCache(res.book)
-        notify('Buku diperbarui', `"${bookForm.judul}" berhasil diperbarui.`, 'success')
+        const res = await api.books.update(editingBook.id, bookForm);
+        upsertBookInCache(res.book);
+        notify(
+          "Buku diperbarui",
+          `"${bookForm.judul}" berhasil diperbarui.`,
+          "success",
+        );
       } else {
-        const res = await api.books.create(bookForm)
-        upsertBookInCache(res.book)
-        notify('Buku ditambahkan', `"${bookForm.judul}" ditambahkan ke katalog.`, 'success')
+        const res = await api.books.create(bookForm);
+        upsertBookInCache(res.book);
+        notify(
+          "Buku ditambahkan",
+          `"${bookForm.judul}" ditambahkan ke katalog.`,
+          "success",
+        );
       }
-      setDrawerOpen(false)
+      setDrawerOpen(false);
     } catch (err) {
-      notify('Gagal menyimpan buku', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal menyimpan buku",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleDeleteBook = async (book: Book) => {
     try {
-      const res = await api.books.delete(book.id)
-      removeBookInCache(res.deleted_id)
-      notify('Buku dihapus', `"${book.judul}" telah dihapus.`, 'info')
+      const res = await api.books.delete(book.id);
+      removeBookInCache(res.deleted_id);
+      notify("Buku dihapus", `"${book.judul}" telah dihapus.`, "info");
     } catch (err) {
-      notify('Gagal menghapus buku', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal menghapus buku",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleAddCategory = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!newCategoryName.trim()) return
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
     try {
-      const created = await api.categories.create({ nama_kategori: newCategoryName.trim() })
-      upsertCategoryInCache(created)
-      notify('Kategori ditambahkan', `Kategori "${newCategoryName}" berhasil dibuat.`, 'success')
-      setNewCategoryName('')
+      const created = await api.categories.create({
+        nama_kategori: newCategoryName.trim(),
+      });
+      upsertCategoryInCache(created);
+      notify(
+        "Kategori ditambahkan",
+        `Kategori "${newCategoryName}" berhasil dibuat.`,
+        "success",
+      );
+      setNewCategoryName("");
     } catch (err) {
-      notify('Gagal menambah kategori', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal menambah kategori",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleToggleMember = async (member: User) => {
     try {
-      const res = await api.users.toggleStatus(member.id)
-      upsertUserInCache(res.user)
+      const res = await api.users.toggleStatus(member.id);
+      upsertUserInCache(res.user);
       notify(
-        'Status anggota diperbarui',
-        `${res.user.nama} kini ${res.user.is_active ? 'Aktif' : 'Ditangguhkan'}.`,
-        'info',
-      )
+        "Status anggota diperbarui",
+        `${res.user.nama} kini ${res.user.is_active ? "Aktif" : "Ditangguhkan"}.`,
+        "info",
+      );
     } catch (err) {
-      notify('Gagal mengubah status', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal mengubah status",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   const handleExportCsv = async () => {
     try {
-      await api.reports.exportCsv()
-      notify('Ekspor CSV berhasil', 'Laporan sirkulasi berhasil diunduh.', 'success')
+      await api.reports.exportCsv();
+      notify(
+        "Ekspor CSV berhasil",
+        "Laporan sirkulasi berhasil diunduh.",
+        "success",
+      );
     } catch (err) {
-      notify('Gagal ekspor CSV', err instanceof Error ? err.message : undefined, 'error')
+      notify(
+        "Gagal ekspor CSV",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     }
-  }
+  };
 
   return (
     <AppShell>
       {/* Header + Search */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-[#111827]">Meja pustakawan</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[#111827]">
+          Meja pustakawan
+        </h1>
 
         <div className="relative w-full sm:w-80">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
@@ -357,26 +469,34 @@ export function AdminDashboardPage() {
       {/* 5 Solid Cobalt KPI Cards */}
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
-          <div className="text-2xl font-bold">{summary?.active_loans ?? '-'}</div>
+          <div className="text-2xl font-bold">
+            {summary?.active_loans ?? "-"}
+          </div>
           <div className="mt-0.5 text-xs text-[#DCE5F9]">pinjaman aktif</div>
         </div>
         <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
-          <div className="text-2xl font-bold">{summary?.overdue_loans ?? '-'}</div>
+          <div className="text-2xl font-bold">
+            {summary?.overdue_loans ?? "-"}
+          </div>
           <div className="mt-0.5 text-xs text-[#DCE5F9]">terlambat</div>
         </div>
         <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
-          <div className="text-2xl font-bold">{summary?.pending_reservations ?? '-'}</div>
+          <div className="text-2xl font-bold">
+            {summary?.pending_reservations ?? "-"}
+          </div>
           <div className="mt-0.5 text-xs text-[#DCE5F9]">booking menunggu</div>
         </div>
         <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
           <div className="text-2xl font-bold">
-            {summary ? formatRupiah(summary.total_fines_unpaid) : '-'}
+            {summary ? formatRupiah(summary.total_fines_unpaid) : "-"}
           </div>
           <div className="mt-0.5 text-xs text-[#DCE5F9]">denda belum lunas</div>
         </div>
         <div className="col-span-2 rounded-xl bg-[#1E439C] px-5 py-4 text-white lg:col-span-1">
           <div className="text-2xl font-bold">
-            {summary ? `${summary.active_members}/${summary.total_members}` : '-'}
+            {summary
+              ? `${summary.active_members}/${summary.total_members}`
+              : "-"}
           </div>
           <div className="mt-0.5 text-xs text-[#DCE5F9]">anggota aktif</div>
         </div>
@@ -384,46 +504,54 @@ export function AdminDashboardPage() {
 
       {/* 12-Day Due-Date Timeline */}
       <section className="mb-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
-        <h2 className="mb-4 text-sm font-bold text-[#111827]">Jatuh tempo 12 hari ke depan</h2>
+        <h2 className="mb-4 text-sm font-bold text-[#111827]">
+          Jatuh tempo 12 hari ke depan
+        </h2>
 
         <div className="overflow-x-auto">
-          <div className="grid min-w-[920px] grid-cols-12 gap-2">
+          <div className="grid min-w-230 grid-cols-12 gap-2">
             {timelineDays.map((day) => {
-              const dueLoans = activeLoans.filter((l) => l.tanggal_jatuh_tempo === day.iso)
+              const dueLoans = activeLoans.filter(
+                (l) => l.tanggal_jatuh_tempo === day.iso,
+              );
               return (
                 <div
                   key={day.iso}
                   className={cn(
-                    'min-h-[148px] rounded-lg p-2',
-                    day.isToday ? 'bg-[#E8EEFB]' : 'bg-[#F4F6FA]',
+                    "min-h-37 rounded-lg p-2",
+                    day.isToday ? "bg-[#E8EEFB]" : "bg-[#F4F6FA]",
                   )}
                 >
-                  <div className="mb-2 text-[11px] font-semibold text-[#111827]">{day.label}</div>
+                  <div className="mb-2 text-[11px] font-semibold text-[#111827]">
+                    {day.label}
+                  </div>
                   <div className="space-y-1.5">
                     {dueLoans.map((ln) => {
-                      const isOverdue = ln.status === 'terlambat'
+                      const isOverdue = ln.status === "terlambat";
                       return (
                         <div
                           key={ln.id}
                           className={cn(
-                            'rounded-md p-1.5 text-[10px] leading-tight',
+                            "rounded-md p-1.5 text-[10px] leading-tight",
                             isOverdue
-                              ? 'bg-[#FEE2E2] text-[#991B1B]'
-                              : 'bg-[#B5C7F2] text-[#111827]',
+                              ? "bg-[#FEE2E2] text-[#991B1B]"
+                              : "bg-[#B5C7F2] text-[#111827]",
                           )}
                         >
                           <div className="font-bold">
-                            {ln.book_judul ? getShortBookTitle(ln.book_judul) : 'Buku'}
+                            {ln.book_judul
+                              ? getShortBookTitle(ln.book_judul)
+                              : "Buku"}
                           </div>
                           <div className="mt-0.5 truncate text-[10px] opacity-85">
                             {ln.user_nama}
                           </div>
                         </div>
-                      )
+                      );
                     })}
                   </div>
                 </div>
-              )
+              );
             })}
           </div>
         </div>
@@ -432,7 +560,9 @@ export function AdminDashboardPage() {
       {/* Middle 2-Column Action Area */}
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-2">
-          <h2 className="mb-4 text-sm font-bold text-[#111827]">Pinjaman aktif</h2>
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">
+            Pinjaman aktif
+          </h2>
 
           {activeLoans.length === 0 ? (
             <p className="py-8 text-center text-xs text-[#64748B]">
@@ -441,7 +571,7 @@ export function AdminDashboardPage() {
           ) : (
             <div className="divide-y divide-[#E2E8F0]">
               {activeLoans.map((ln) => {
-                const rem = getRemainingLabel(ln.tanggal_jatuh_tempo)
+                const rem = getRemainingLabel(ln.tanggal_jatuh_tempo);
                 return (
                   <div
                     key={ln.id}
@@ -449,7 +579,9 @@ export function AdminDashboardPage() {
                   >
                     <div>
                       <p className="text-sm font-bold text-[#111827]">
-                        {ln.book_judul ? getShortBookTitle(ln.book_judul) : ln.book_judul}
+                        {ln.book_judul
+                          ? getShortBookTitle(ln.book_judul)
+                          : ln.book_judul}
                       </p>
                       <p className="text-xs text-[#64748B]">
                         {ln.user_nama} · {ln.kode_transaksi}
@@ -459,8 +591,8 @@ export function AdminDashboardPage() {
                     <div className="flex items-center gap-4">
                       <span
                         className={cn(
-                          'text-xs font-medium',
-                          rem.overdue ? 'text-red-600' : 'text-[#64748B]',
+                          "text-xs font-medium",
+                          rem.overdue ? "text-red-600" : "text-[#64748B]",
                         )}
                       >
                         {rem.text}
@@ -474,18 +606,22 @@ export function AdminDashboardPage() {
                       </button>
                     </div>
                   </div>
-                )
+                );
               })}
             </div>
           )}
         </section>
 
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-          <h2 className="mb-4 text-sm font-bold text-[#111827]">Pinjamkan buku</h2>
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">
+            Pinjamkan buku
+          </h2>
 
           <form onSubmit={handleCreateLoan} className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#111827]">Anggota</label>
+              <label className="mb-1 block text-xs font-medium text-[#111827]">
+                Anggota
+              </label>
               <select
                 required
                 value={loanUserId}
@@ -504,7 +640,9 @@ export function AdminDashboardPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#111827]">Buku</label>
+              <label className="mb-1 block text-xs font-medium text-[#111827]">
+                Buku
+              </label>
               <select
                 required
                 value={loanBookId}
@@ -516,7 +654,8 @@ export function AdminDashboardPage() {
                   .filter((b) => b.stok_tersedia > 0)
                   .map((b) => (
                     <option key={b.id} value={b.id}>
-                      {getShortBookTitle(b.judul)} ({b.stok_tersedia}/{b.stok_total})
+                      {getShortBookTitle(b.judul)} ({b.stok_tersedia}/
+                      {b.stok_total})
                     </option>
                   ))}
               </select>
@@ -535,68 +674,91 @@ export function AdminDashboardPage() {
       {/* Bottom 2-Column Inventory & Quota Summary */}
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-2">
-          <h2 className="mb-4 text-sm font-bold text-[#111827]">Ketersediaan per judul</h2>
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">
+            Ketersediaan per judul
+          </h2>
 
           <div className="space-y-2.5">
             {filteredBooks.map((book) => {
-              const avail = book.stok_tersedia
-              const borrowed = Math.max(0, book.stok_total - book.stok_tersedia)
+              const avail = book.stok_tersedia;
+              const borrowed = Math.max(
+                0,
+                book.stok_total - book.stok_tersedia,
+              );
               return (
-                <div key={book.id} className="grid grid-cols-12 items-center gap-3 text-xs">
+                <div
+                  key={book.id}
+                  className="grid grid-cols-12 items-center gap-3 text-xs"
+                >
                   <span className="col-span-5 truncate font-medium text-[#111827] sm:col-span-4">
                     {getShortBookTitle(book.judul)}
                   </span>
                   <div className="col-span-5 flex flex-wrap items-center gap-1 sm:col-span-6">
                     {Array.from({ length: avail }).map((_, i) => (
-                      <span key={`a-${i}`} className="h-3.5 w-5 rounded-[3px] bg-[#2554C7]" />
+                      <span
+                        key={`a-${i}`}
+                        className="h-3.5 w-5 rounded-[3px] bg-[#2554C7]"
+                      />
                     ))}
                     {Array.from({ length: borrowed }).map((_, i) => (
-                      <span key={`b-${i}`} className="h-3.5 w-5 rounded-[3px] bg-[#B5C7F2]" />
+                      <span
+                        key={`b-${i}`}
+                        className="h-3.5 w-5 rounded-[3px] bg-[#B5C7F2]"
+                      />
                     ))}
                   </div>
                   <span className="col-span-2 text-right font-medium text-[#64748B]">
                     {book.stok_tersedia}/{book.stok_total}
                   </span>
                 </div>
-              )
+              );
             })}
           </div>
         </section>
 
         <section className="space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-5">
           <div>
-            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">Jatah anggota</h2>
+            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">
+              Jatah anggota
+            </h2>
             <div className="space-y-1.5 text-xs text-[#111827]">
               {members.map((m) => {
                 const count = loans.filter(
-                  (l) => l.user_id === m.id && l.status !== 'dikembalikan',
-                ).length
+                  (l) => l.user_id === m.id && l.status !== "dikembalikan",
+                ).length;
                 return (
                   <p key={m.id}>
                     {m.nama}: <span className="font-bold">{count} dari 3</span>
                   </p>
-                )
+                );
               })}
             </div>
           </div>
 
           <div className="border-t border-[#E2E8F0] pt-4">
-            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">Sudah kembali</h2>
+            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">
+              Sudah kembali
+            </h2>
             {returnedLoans.length === 0 ? (
               <p className="text-xs text-[#64748B]">Belum ada pengembalian.</p>
             ) : (
               <div className="space-y-2.5 text-xs">
                 {returnedLoans.map((ln) => (
-                  <div key={ln.id} className="flex items-start justify-between gap-2">
+                  <div
+                    key={ln.id}
+                    className="flex items-start justify-between gap-2"
+                  >
                     <div>
                       <p className="font-semibold text-[#111827]">
-                        {ln.book_judul ? getShortBookTitle(ln.book_judul) : ln.book_judul},{' '}
-                        {ln.user_nama}
+                        {ln.book_judul
+                          ? getShortBookTitle(ln.book_judul)
+                          : ln.book_judul}
+                        , {ln.user_nama}
                       </p>
                       <p className="text-[#64748B]">
                         {ln.denda > 0
-                          ? `Denda ${formatRupiah(ln.denda)}, ${ln.is_fine_paid ? 'lunas' : 'belum lunas'}`
-                          : 'Tanpa denda'}
+                          ? `Denda ${formatRupiah(ln.denda)}, ${ln.is_fine_paid ? "lunas" : "belum lunas"}`
+                          : "Tanpa denda"}
                       </p>
                     </div>
                     {ln.denda > 0 && !ln.is_fine_paid && (
@@ -619,7 +781,9 @@ export function AdminDashboardPage() {
       {/* Management Tabs: Booking, Katalog/Drawer, Anggota, Export CSV */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-bold text-[#111827]">Pengelolaan & Laporan</h2>
+          <h2 className="text-sm font-bold text-[#111827]">
+            Pengelolaan & Laporan
+          </h2>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -630,7 +794,11 @@ export function AdminDashboardPage() {
           </button>
         </div>
 
-        <Tabs value={manageTab} onValueChange={setManageTab} variant="underline">
+        <Tabs
+          value={manageTab}
+          onValueChange={setManageTab}
+          variant="underline"
+        >
           <TabsList>
             <TabsTrigger value="booking">
               Booking masuk ({pendingReservations.length})
@@ -652,10 +820,14 @@ export function AdminDashboardPage() {
                     className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-[#111827]">{res.book_judul}</p>
+                      <p className="text-sm font-semibold text-[#111827]">
+                        {res.book_judul}
+                      </p>
                       <p className="text-xs text-[#64748B]">
-                        {res.user_nama} ({res.user_nim_nip}) ·{' '}
-                        {new Date(res.tanggal_booking).toLocaleDateString('id-ID')}
+                        {res.user_nama} ({res.user_nim_nip}) ·{" "}
+                        {new Date(res.tanggal_booking).toLocaleDateString(
+                          "id-ID",
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -682,7 +854,10 @@ export function AdminDashboardPage() {
 
           <TabsContent value="katalog" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <form onSubmit={handleAddCategory} className="flex items-center gap-2">
+              <form
+                onSubmit={handleAddCategory}
+                className="flex items-center gap-2"
+              >
                 <Input
                   placeholder="Tambah kategori baru..."
                   value={newCategoryName}
@@ -711,14 +886,20 @@ export function AdminDashboardPage() {
                   className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="text-xs font-bold text-[#111827]">{b.judul}</p>
+                    <p className="text-xs font-bold text-[#111827]">
+                      {b.judul}
+                    </p>
                     <p className="text-[11px] text-[#64748B]">
-                      {b.isbn} · {b.category_name} · Rak {b.lokasi_rak} · Stok {b.stok_tersedia}/
-                      {b.stok_total}
+                      {b.isbn} · {b.category_name} · Rak {b.lokasi_rak} · Stok{" "}
+                      {b.stok_tersedia}/{b.stok_total}
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEditBook(b)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => openEditBook(b)}
+                    >
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
                     <Button
@@ -743,14 +924,16 @@ export function AdminDashboardPage() {
                   className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-[#111827]">{m.nama}</p>
+                    <p className="text-sm font-semibold text-[#111827]">
+                      {m.nama}
+                    </p>
                     <p className="text-xs text-[#64748B]">
                       {m.nim_nip} · {m.email}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Badge variant={m.is_active ? 'default' : 'destructive'}>
-                      {m.is_active ? 'Aktif' : 'Ditangguhkan'}
+                    <Badge variant={m.is_active ? "default" : "destructive"}>
+                      {m.is_active ? "Aktif" : "Ditangguhkan"}
                     </Badge>
                     <button
                       type="button"
@@ -783,7 +966,7 @@ export function AdminDashboardPage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+            aria-label={editingBook ? "Edit data buku" : "Tambah buku baru"}
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
           >
             <motion.div
@@ -798,12 +981,12 @@ export function AdminDashboardPage() {
               initial={reduce ? { opacity: 1 } : { opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
-              transition={{ duration: reduce ? 0 : 0.12, ease: 'easeOut' }}
+              transition={{ duration: reduce ? 0 : 0.12, ease: "easeOut" }}
               className="relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white p-6 text-[#111827]"
             >
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-bold">
-                  {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+                  {editingBook ? "Edit data buku" : "Tambah buku baru"}
                 </h2>
                 <button
                   type="button"
@@ -821,7 +1004,9 @@ export function AdminDashboardPage() {
                   <Input
                     required
                     value={bookForm.isbn}
-                    onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
+                    onChange={(e) =>
+                      setBookForm({ ...bookForm, isbn: e.target.value })
+                    }
                   />
                 </div>
                 <div>
@@ -829,7 +1014,9 @@ export function AdminDashboardPage() {
                   <Input
                     required
                     value={bookForm.judul}
-                    onChange={(e) => setBookForm({ ...bookForm, judul: e.target.value })}
+                    onChange={(e) =>
+                      setBookForm({ ...bookForm, judul: e.target.value })
+                    }
                   />
                 </div>
                 <div>
@@ -837,7 +1024,9 @@ export function AdminDashboardPage() {
                   <Input
                     required
                     value={bookForm.penulis}
-                    onChange={(e) => setBookForm({ ...bookForm, penulis: e.target.value })}
+                    onChange={(e) =>
+                      setBookForm({ ...bookForm, penulis: e.target.value })
+                    }
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -846,7 +1035,9 @@ export function AdminDashboardPage() {
                     <Input
                       required
                       value={bookForm.penerbit}
-                      onChange={(e) => setBookForm({ ...bookForm, penerbit: e.target.value })}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, penerbit: e.target.value })
+                      }
                     />
                   </div>
                   <div>
@@ -856,7 +1047,10 @@ export function AdminDashboardPage() {
                       required
                       value={bookForm.tahun_terbit}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, tahun_terbit: Number(e.target.value) })
+                        setBookForm({
+                          ...bookForm,
+                          tahun_terbit: Number(e.target.value),
+                        })
                       }
                     />
                   </div>
@@ -867,7 +1061,9 @@ export function AdminDashboardPage() {
                     <Input
                       required
                       value={bookForm.lokasi_rak}
-                      onChange={(e) => setBookForm({ ...bookForm, lokasi_rak: e.target.value })}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, lokasi_rak: e.target.value })
+                      }
                     />
                   </div>
                   <div>
@@ -875,7 +1071,10 @@ export function AdminDashboardPage() {
                     <select
                       value={bookForm.category_id}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, category_id: Number(e.target.value) })
+                        setBookForm({
+                          ...bookForm,
+                          category_id: Number(e.target.value),
+                        })
                       }
                       className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
                     >
@@ -896,7 +1095,10 @@ export function AdminDashboardPage() {
                       required
                       value={bookForm.stok_total}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, stok_total: Number(e.target.value) })
+                        setBookForm({
+                          ...bookForm,
+                          stok_total: Number(e.target.value),
+                        })
                       }
                     />
                   </div>
@@ -908,7 +1110,10 @@ export function AdminDashboardPage() {
                       required
                       value={bookForm.stok_tersedia}
                       onChange={(e) =>
-                        setBookForm({ ...bookForm, stok_tersedia: Number(e.target.value) })
+                        setBookForm({
+                          ...bookForm,
+                          stok_tersedia: Number(e.target.value),
+                        })
                       }
                     />
                   </div>
@@ -937,5 +1142,5 @@ export function AdminDashboardPage() {
         )}
       </AnimatePresence>
     </AppShell>
-  )
+  );
 }
