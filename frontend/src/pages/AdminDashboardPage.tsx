@@ -1,11 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX, X } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AppShell } from '@/components/AppShell'
 import { Button as MotionButton } from '@/components/motion/button/base'
-import {
-  CenterMorphModal,
-  CenterMorphModalContent,
-} from '@/components/motion/center-morph-modal'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/motion/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -76,6 +73,7 @@ function getRemainingLabel(dueDateStr: string): { text: string; overdue: boolean
 
 export function AdminDashboardPage() {
   const { notify } = useToast()
+  const reduce = useReducedMotion() ?? false
 
   const [searchQuery, setSearchQuery] = useState('')
   const [manageTab, setManageTab] = useState('booking')
@@ -134,6 +132,15 @@ export function AdminDashboardPage() {
     category_id: 1,
   })
   const [newCategoryName, setNewCategoryName] = useState('')
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawerOpen])
 
   const timelineDays = useMemo(() => getTimelineDays(), [])
   const q = searchQuery.trim().toLowerCase()
@@ -770,139 +777,165 @@ export function AdminDashboardPage() {
         </Tabs>
       </section>
 
-      {/* Add / Edit Book Modal (beUI CenterMorphModal) */}
-      <CenterMorphModal
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        labels={{ close: 'Tutup' }}
-      >
-        <CenterMorphModalContent
-          ariaLabel={editingBook ? 'Edit data buku' : 'Tambah buku baru'}
-          className="max-w-md rounded-xl border-[#E2E8F0] bg-white p-6 text-[#111827]"
-        >
-          <h2 className="mb-4 text-lg font-bold">
-            {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
-          </h2>
-
-          <form onSubmit={handleSaveBook} className="space-y-3">
-            <div>
-              <label className="text-xs font-medium">ISBN</label>
-              <Input
-                required
-                value={bookForm.isbn}
-                onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Judul buku</label>
-              <Input
-                required
-                value={bookForm.judul}
-                onChange={(e) => setBookForm({ ...bookForm, judul: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Penulis</label>
-              <Input
-                required
-                value={bookForm.penulis}
-                onChange={(e) => setBookForm({ ...bookForm, penulis: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-medium">Penerbit</label>
-                <Input
-                  required
-                  value={bookForm.penerbit}
-                  onChange={(e) => setBookForm({ ...bookForm, penerbit: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium">Tahun terbit</label>
-                <Input
-                  type="number"
-                  required
-                  value={bookForm.tahun_terbit}
-                  onChange={(e) =>
-                    setBookForm({ ...bookForm, tahun_terbit: Number(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-medium">Lokasi rak</label>
-                <Input
-                  required
-                  value={bookForm.lokasi_rak}
-                  onChange={(e) => setBookForm({ ...bookForm, lokasi_rak: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium">Kategori</label>
-                <select
-                  value={bookForm.category_id}
-                  onChange={(e) =>
-                    setBookForm({ ...bookForm, category_id: Number(e.target.value) })
-                  }
-                  className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
+      {/* Add / Edit Book Modal (120ms near-instant flat transition) */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduce ? 0 : 0.12 }}
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 bg-black/45"
+            />
+            <motion.div
+              initial={reduce ? { opacity: 1 } : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
+              transition={{ duration: reduce ? 0 : 0.12, ease: 'easeOut' }}
+              className="relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white p-6 text-[#111827]"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-bold">
+                  {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Tutup"
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F4F6FA] hover:text-[#111827]"
                 >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nama_kategori}
-                    </option>
-                  ))}
-                </select>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-medium">Stok total</label>
-                <Input
-                  type="number"
-                  min={0}
-                  required
-                  value={bookForm.stok_total}
-                  onChange={(e) =>
-                    setBookForm({ ...bookForm, stok_total: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium">Stok tersedia</label>
-                <Input
-                  type="number"
-                  min={0}
-                  required
-                  value={bookForm.stok_tersedia}
-                  onChange={(e) =>
-                    setBookForm({ ...bookForm, stok_tersedia: Number(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
 
-            <div className="flex justify-end gap-2 pt-4">
-              <MotionButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setDrawerOpen(false)}
-              >
-                Batal
-              </MotionButton>
-              <MotionButton
-                type="submit"
-                size="sm"
-                className="bg-[#1E439C] text-white hover:bg-[#17357D]"
-              >
-                Simpan buku
-              </MotionButton>
-            </div>
-          </form>
-        </CenterMorphModalContent>
-      </CenterMorphModal>
+              <form onSubmit={handleSaveBook} className="space-y-3">
+                <div>
+                  <label className="text-xs font-medium">ISBN</label>
+                  <Input
+                    required
+                    value={bookForm.isbn}
+                    onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium">Judul buku</label>
+                  <Input
+                    required
+                    value={bookForm.judul}
+                    onChange={(e) => setBookForm({ ...bookForm, judul: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium">Penulis</label>
+                  <Input
+                    required
+                    value={bookForm.penulis}
+                    onChange={(e) => setBookForm({ ...bookForm, penulis: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-medium">Penerbit</label>
+                    <Input
+                      required
+                      value={bookForm.penerbit}
+                      onChange={(e) => setBookForm({ ...bookForm, penerbit: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium">Tahun terbit</label>
+                    <Input
+                      type="number"
+                      required
+                      value={bookForm.tahun_terbit}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, tahun_terbit: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-medium">Lokasi rak</label>
+                    <Input
+                      required
+                      value={bookForm.lokasi_rak}
+                      onChange={(e) => setBookForm({ ...bookForm, lokasi_rak: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium">Kategori</label>
+                    <select
+                      value={bookForm.category_id}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, category_id: Number(e.target.value) })
+                      }
+                      className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nama_kategori}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-medium">Stok total</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      required
+                      value={bookForm.stok_total}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, stok_total: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium">Stok tersedia</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      required
+                      value={bookForm.stok_tersedia}
+                      onChange={(e) =>
+                        setBookForm({ ...bookForm, stok_tersedia: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-4">
+                  <MotionButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDrawerOpen(false)}
+                  >
+                    Batal
+                  </MotionButton>
+                  <MotionButton
+                    type="submit"
+                    size="sm"
+                    className="bg-[#1E439C] text-white hover:bg-[#17357D]"
+                  >
+                    Simpan buku
+                  </MotionButton>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </AppShell>
   )
 }

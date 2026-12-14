@@ -3,6 +3,7 @@ import { MapPin, Search } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '@/components/BrandLogo'
+import { PanduanPinjamModal } from '@/components/PanduanPinjamModal'
 import { Button as MotionButton } from '@/components/motion/button/base'
 import {
   CenterMorphModal,
@@ -75,6 +76,7 @@ export function HomePage() {
   const [activeCategory, setActiveCategory] = useState<number | 'all'>('all')
   const [page, setPage] = useState(1)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -129,30 +131,31 @@ export function HomePage() {
             <BrandLogo surface="cobalt" />
           </Link>
 
-          <nav className="flex items-center gap-5 text-sm">
+          <nav className="flex items-center gap-3 whitespace-nowrap text-xs sm:gap-5 sm:text-sm">
             <a
               href="#katalog"
               className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
             >
               Katalog
             </a>
-            <a
-              href="#panduan"
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
               className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
             >
               Panduan pinjam
-            </a>
+            </button>
             {user ? (
               <Link
                 to={user.role === 'admin' ? '/admin' : '/katalog'}
-                className="rounded-full bg-[#DCE5F9] px-5 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-white"
+                className="rounded-full bg-white px-4 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB] sm:px-5 sm:py-2"
               >
                 Dashboard
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="rounded-full bg-[#DCE5F9] px-5 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-white"
+                className="rounded-full bg-white px-4 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB] sm:px-5 sm:py-2"
               >
                 Login
               </Link>
@@ -338,25 +341,54 @@ export function HomePage() {
         )}
       </section>
 
-      <footer id="panduan" className="mt-8 bg-[#1E439C] py-10 text-white">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:grid-cols-2 sm:px-6">
+      <footer id="panduan" className="mt-8 border-t border-white/15 bg-[#1E439C] pt-10 text-white">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 pb-8 sm:px-6 md:grid-cols-3">
           <div>
-            <h3 className="text-sm font-bold">Jam operasional</h3>
-            <ul className="mt-2 space-y-1 text-xs text-[#DCE5F9]">
-              <li>Senin–Jumat: 08.00 – 16.00 WIB</li>
+            <BrandLogo surface="cobalt" />
+            <p className="mt-3 max-w-xs text-xs leading-relaxed text-[#DCE5F9]">
+              Sistem layanan sirkulasi, peminjaman, dan katalog daring koleksi perpustakaan.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-bold">Jam Operasional & Lokasi</h3>
+            <ul className="mt-2.5 space-y-1.5 text-xs text-[#DCE5F9]">
+              <li>Senin – Jumat: 08.00 – 16.00 WIB</li>
               <li>Sabtu: 08.00 – 13.00 WIB</li>
+              <li>Minggu & Hari Libur Nasional: Tutup</li>
             </ul>
           </div>
+
           <div>
-            <h3 className="text-sm font-bold">Aturan pinjam</h3>
-            <ul className="mt-2 space-y-1 text-xs text-[#DCE5F9]">
-              <li>Login dengan akun anggota yang aktif</li>
-              <li>Maksimal 3 buku per anggota</li>
-              <li>Denda terlambat Rp 2.000 per hari</li>
+            <h3 className="text-sm font-bold">Ringkasan Aturan & Pintasan</h3>
+            <ul className="mt-2.5 space-y-1.5 text-xs text-[#DCE5F9]">
+              <li>Maksimal 3 buku aktif (durasi 7 hari, perpanjangan 1x)</li>
+              <li>Denda keterlambatan Rp 2.000 per hari</li>
             </ul>
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="text-white underline underline-offset-4 hover:text-[#DCE5F9]"
+              >
+                Buka panduan pinjam lengkap
+              </button>
+              <Link
+                to={user ? (user.role === 'admin' ? '/admin' : '/katalog') : '/login'}
+                className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
+              >
+                {user ? 'Buka dashboard' : 'Masuk ke portal'}
+              </Link>
+            </div>
           </div>
         </div>
+
+        <div className="border-t border-white/15 py-4 text-center text-xs text-[#B8CAFA]">
+          © 2026 SiPustaka. Sistem Informasi Manajemen Perpustakaan.
+        </div>
       </footer>
+
+      <PanduanPinjamModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {/* Center-unfolding book detail modal (beUI) */}
       <CenterMorphModal
