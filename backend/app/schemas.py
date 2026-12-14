@@ -186,6 +186,13 @@ class ReservationResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Report Schemas
 # ---------------------------------------------------------------------------
+class PublicStatsResponse(BaseModel):
+    total_exemplars: int
+    available_titles: int
+    available_exemplars: int
+    active_members: int
+
+
 class ReportSummaryResponse(BaseModel):
     total_books: int
     total_copies: int

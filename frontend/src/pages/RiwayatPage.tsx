@@ -1,28 +1,11 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, RefreshCw, XCircle } from 'lucide-react'
-import { Navbar } from '@/components/Navbar'
+import { RefreshCw, XCircle } from 'lucide-react'
+import { AppShell } from '@/components/AppShell'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { useToast } from '@/context/ToastContext'
 import { api } from '@/lib/api'
+import { formatRupiah } from '@/lib/bookUtils'
 import type { Loan, Reservation } from '@/types'
-
-function formatRupiah(amount: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 function getDueCountdown(dueDateStr: string, status: string): string {
   if (status === 'dikembalikan') return 'Selesai'
@@ -62,201 +45,149 @@ export function RiwayatPage() {
   const handleExtend = async (loanId: number) => {
     try {
       await api.loans.extend(loanId)
-      notify('Perpanjangan Berhasil', 'Jatuh tempo diperpanjang +7 hari.', 'success')
+      notify('Perpanjangan berhasil', 'Jatuh tempo diperpanjang +7 hari.', 'success')
       fetchData()
     } catch (err) {
-      notify('Gagal Memperpanjang', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal memperpanjang', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
   const handleCancelReservation = async (resId: number) => {
     try {
       await api.reservations.cancel(resId)
-      notify('Booking Dibatalkan', 'Reservasi buku berhasil dibatalkan.', 'info')
+      notify('Booking dibatalkan', 'Reservasi buku berhasil dibatalkan.', 'info')
       fetchData()
     } catch (err) {
-      notify('Gagal Membatalkan', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal membatalkan', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
   return (
-    <div className="min-h-screen bg-muted/20">
-      <Navbar />
+    <AppShell>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-[#111827]">Riwayat saya</h1>
+        <p className="mt-1 text-xs text-[#64748B]">
+          Maksimal 3 peminjaman aktif per anggota. Perpanjangan +7 hari berlaku 1x sebelum jatuh
+          tempo.
+        </p>
+      </div>
 
-      <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Riwayat Peminjaman & Booking
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Pantau tenggat waktu pengembalian, perpanjang pinjaman, dan status denda Anda.
-          </p>
-        </div>
+      <div className="space-y-6">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">Daftar peminjaman</h2>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <CalendarClock className="h-5 w-5 text-primary" />
-              Daftar Peminjaman Saya
-            </CardTitle>
-            <CardDescription>
-              Maksimal 3 peminjaman aktif. Perpanjangan (+7 hari) hanya dapat dilakukan 1x sebelum
-              jatuh tempo.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Memuat data...</p>
-            ) : loans.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Belum ada riwayat peminjaman.
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Kode</TableHead>
-                    <TableHead>Judul Buku</TableHead>
-                    <TableHead>Tgl Pinjam</TableHead>
-                    <TableHead>Jatuh Tempo</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Denda</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loans.map((loan) => {
-                    const fineAmount =
-                      loan.status === 'dikembalikan' ? loan.denda : loan.estimated_fine
-                    const canExtend =
-                      loan.status === 'dipinjam' && loan.extended_count === 0 && loan.estimated_fine === 0
+          {loading ? (
+            <p className="py-6 text-center text-xs text-[#64748B]">Memuat data...</p>
+          ) : loans.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#64748B]">
+              Belum ada riwayat peminjaman.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {loans.map((loan) => {
+                const fineAmount = loan.status === 'dikembalikan' ? loan.denda : loan.estimated_fine
+                const canExtend =
+                  loan.status === 'dipinjam' && loan.extended_count === 0 && loan.estimated_fine === 0
 
-                    return (
-                      <TableRow key={loan.id}>
-                        <TableCell className="font-mono text-xs font-medium">
-                          {loan.kode_transaksi}
-                        </TableCell>
-                        <TableCell className="font-medium">{loan.book_judul}</TableCell>
-                        <TableCell className="text-xs">{loan.tanggal_pinjam}</TableCell>
-                        <TableCell className="text-xs">
-                          <div>{loan.tanggal_jatuh_tempo}</div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {getDueCountdown(loan.tanggal_jatuh_tempo, loan.status)}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              loan.status === 'dikembalikan'
-                                ? 'secondary'
-                                : loan.status === 'terlambat'
-                                  ? 'destructive'
-                                  : 'default'
-                            }
-                          >
-                            {loan.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {fineAmount > 0 ? (
-                            <span className={loan.is_fine_paid ? 'text-muted-foreground' : 'font-semibold text-destructive'}>
-                              {formatRupiah(fineAmount)} ({loan.is_fine_paid ? 'Lunas' : 'Belum Lunas'})
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {canExtend ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="gap-1"
-                              onClick={() => handleExtend(loan.id)}
-                            >
-                              <RefreshCw className="h-3.5 w-3.5" />
-                              Perpanjang (+7h)
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                return (
+                  <div
+                    key={loan.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#111827]">{loan.book_judul}</p>
+                      <p className="mt-0.5 text-xs text-[#64748B]">
+                        {loan.kode_transaksi} · Pinjam {loan.tanggal_pinjam} · Jatuh tempo{' '}
+                        {loan.tanggal_jatuh_tempo} ({getDueCountdown(loan.tanggal_jatuh_tempo, loan.status)})
+                      </p>
+                    </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Booking Buku Online</CardTitle>
-            <CardDescription>
-              Daftar reservasi buku yang menunggu persetujuan petugas sirkulasi.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {reservations.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Belum ada riwayat booking buku.
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Judul Buku</TableHead>
-                    <TableHead>ISBN</TableHead>
-                    <TableHead>Tanggal Booking</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {reservations.map((res) => (
-                    <TableRow key={res.id}>
-                      <TableCell className="font-medium">{res.book_judul}</TableCell>
-                      <TableCell className="font-mono text-xs">{res.book_isbn}</TableCell>
-                      <TableCell className="text-xs">
-                        {new Date(res.tanggal_booking).toLocaleDateString('id-ID')}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            res.status === 'diambil'
-                              ? 'default'
-                              : res.status === 'dibatalkan'
-                                ? 'outline'
-                                : 'secondary'
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          loan.status === 'dikembalikan'
+                            ? 'secondary'
+                            : loan.status === 'terlambat'
+                              ? 'destructive'
+                              : 'default'
+                        }
+                      >
+                        {loan.status}
+                      </Badge>
+
+                      {fineAmount > 0 && (
+                        <span
+                          className={
+                            loan.is_fine_paid
+                              ? 'text-xs text-[#64748B]'
+                              : 'text-xs font-semibold text-red-600'
                           }
                         >
-                          {res.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {res.status === 'menunggu' ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="gap-1 text-destructive hover:text-destructive"
-                            onClick={() => handleCancelReservation(res.id)}
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                            Batalkan
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+                          {formatRupiah(fineAmount)} ({loan.is_fine_paid ? 'Lunas' : 'Belum lunas'})
+                        </span>
+                      )}
+
+                      {canExtend && (
+                        <button
+                          type="button"
+                          onClick={() => handleExtend(loan.id)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#1E439C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#17357D]"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Perpanjang (+7h)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">Booking buku online</h2>
+
+          {reservations.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#64748B]">
+              Belum ada riwayat booking buku.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {reservations.map((res) => (
+                <div
+                  key={res.id}
+                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-[#111827]">{res.book_judul}</p>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      ISBN {res.book_isbn} · Dibooking{' '}
+                      {new Date(res.tanggal_booking).toLocaleDateString('id-ID')}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Badge variant={res.status === 'diambil' ? 'default' : 'secondary'}>
+                      {res.status}
+                    </Badge>
+                    {res.status === 'menunggu' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelReservation(res.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                      >
+                        <XCircle className="h-3 w-3" />
+                        Batalkan
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </AppShell>
   )
 }

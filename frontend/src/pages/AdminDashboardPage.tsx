@@ -1,43 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  Download,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-  UserCheck,
-  UserX,
-  Wallet,
-} from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react'
+import { AppShell } from '@/components/AppShell'
 import { Drawer } from '@/components/motion/drawer'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/motion/tabs'
-import { Navbar } from '@/components/Navbar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { useToast } from '@/context/ToastContext'
 import { api } from '@/lib/api'
+import { formatRupiah, getShortBookTitle } from '@/lib/bookUtils'
+import { cn } from '@/lib/utils'
 import type { Book, Category, Loan, ReportSummary, Reservation, User } from '@/types'
-
-function formatRupiah(amount: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
 
 interface BookFormState {
   isbn: string
@@ -51,10 +24,44 @@ interface BookFormState {
   category_id: number
 }
 
+function toIsoDateLocal(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function getTimelineDays(): { iso: string; label: string; isToday: boolean }[] {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  const base = new Date()
+  base.setHours(0, 0, 0, 0)
+  return Array.from({ length: 12 }).map((_, idx) => {
+    const d = new Date(base)
+    d.setDate(base.getDate() + idx)
+    return {
+      iso: toIsoDateLocal(d),
+      label: idx === 0 ? 'Hari ini' : `${d.getDate()} ${months[d.getMonth()]}`,
+      isToday: idx === 0,
+    }
+  })
+}
+
+function getRemainingLabel(dueDateStr: string): { text: string; overdue: boolean } {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const due = new Date(dueDateStr)
+  due.setHours(0, 0, 0, 0)
+  const diff = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+  if (diff < 0) return { text: `Terlambat ${Math.abs(diff)} hari`, overdue: true }
+  if (diff === 0) return { text: 'Hari ini', overdue: false }
+  return { text: `${diff} hari lagi`, overdue: false }
+}
+
 export function AdminDashboardPage() {
   const { notify } = useToast()
 
-  const [activeTab, setActiveTab] = useState('sirkulasi')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [manageTab, setManageTab] = useState('booking')
   const [summary, setSummary] = useState<ReportSummary | null>(null)
   const [books, setBooks] = useState<Book[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -62,11 +69,9 @@ export function AdminDashboardPage() {
   const [loans, setLoans] = useState<Loan[]>([])
   const [reservations, setReservations] = useState<Reservation[]>([])
 
-  // New Loan form
   const [loanUserId, setLoanUserId] = useState('')
   const [loanBookId, setLoanBookId] = useState('')
 
-  // Book Drawer state
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editingBook, setEditingBook] = useState<Book | null>(null)
   const [bookForm, setBookForm] = useState<BookFormState>({
@@ -80,14 +85,7 @@ export function AdminDashboardPage() {
     stok_tersedia: 1,
     category_id: 1,
   })
-
-  // Quick category add
   const [newCategoryName, setNewCategoryName] = useState('')
-
-  // Reports filter
-  const [reportFilter, setReportFilter] = useState<'all' | 'dipinjam' | 'terlambat' | 'dikembalikan'>(
-    'all',
-  )
 
   const loadAll = async () => {
     try {
@@ -105,9 +103,6 @@ export function AdminDashboardPage() {
       setMembers(memData)
       setLoans(loanData)
       setReservations(resData)
-      if (catData.length > 0 && !bookForm.category_id) {
-        setBookForm((prev) => ({ ...prev, category_id: catData[0].id }))
-      }
     } catch (err) {
       notify('Gagal memuat data admin', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -117,28 +112,54 @@ export function AdminDashboardPage() {
     loadAll()
   }, [])
 
-  // Circulation actions
+  const timelineDays = useMemo(() => getTimelineDays(), [])
+  const q = searchQuery.trim().toLowerCase()
+
+  const activeLoans = useMemo(
+    () =>
+      loans.filter((l) => {
+        if (l.status === 'dikembalikan') return false
+        if (!q) return true
+        return (
+          (l.book_judul?.toLowerCase().includes(q) ?? false) ||
+          (l.user_nama?.toLowerCase().includes(q) ?? false) ||
+          l.kode_transaksi.toLowerCase().includes(q)
+        )
+      }),
+    [loans, q],
+  )
+
+  const returnedLoans = useMemo(
+    () => loans.filter((l) => l.status === 'dikembalikan').slice(0, 5),
+    [loans],
+  )
+
+  const filteredBooks = useMemo(() => {
+    if (!q) return books
+    return books.filter(
+      (b) =>
+        b.judul.toLowerCase().includes(q) ||
+        b.penulis.toLowerCase().includes(q) ||
+        b.isbn.toLowerCase().includes(q),
+    )
+  }, [books, q])
+
+  const pendingReservations = useMemo(
+    () => reservations.filter((r) => r.status === 'menunggu'),
+    [reservations],
+  )
+
   const handleCreateLoan = async (e: FormEvent) => {
     e.preventDefault()
     if (!loanUserId || !loanBookId) return
     try {
       await api.loans.create({ user_id: Number(loanUserId), book_id: Number(loanBookId) })
-      notify('Peminjaman Dicatat', 'Transaksi peminjaman baru berhasil dibuat.', 'success')
+      notify('Peminjaman dicatat', 'Transaksi peminjaman baru berhasil dibuat.', 'success')
       setLoanUserId('')
       setLoanBookId('')
       loadAll()
     } catch (err) {
-      notify('Gagal Mencatat Peminjaman', err instanceof Error ? err.message : undefined, 'error')
-    }
-  }
-
-  const handleApproveReservation = async (resId: number) => {
-    try {
-      await api.reservations.approve(resId)
-      notify('Booking Disetujui', 'Reservasi berhasil dikonversi menjadi peminjaman aktif.', 'success')
-      loadAll()
-    } catch (err) {
-      notify('Gagal Menyetujui Booking', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal mencatat peminjaman', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
@@ -149,24 +170,43 @@ export function AdminDashboardPage() {
         updated.denda > 0
           ? `Buku dikembalikan dengan denda ${formatRupiah(updated.denda)}.`
           : 'Buku dikembalikan tepat waktu tanpa denda.'
-      notify('Pengembalian Diproses', msg, 'success')
+      notify('Pengembalian diproses', msg, 'success')
       loadAll()
     } catch (err) {
-      notify('Gagal Memproses Pengembalian', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal memproses pengembalian', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
   const handlePayFine = async (loanId: number) => {
     try {
       await api.loans.payFine(loanId)
-      notify('Denda Lunas', 'Status pembayaran denda diperbarui.', 'success')
+      notify('Denda lunas', 'Status pembayaran denda diperbarui.', 'success')
       loadAll()
     } catch (err) {
-      notify('Gagal Melunasi Denda', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal melunasi denda', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
-  // Book Drawer handlers
+  const handleApproveReservation = async (resId: number) => {
+    try {
+      await api.reservations.approve(resId)
+      notify('Booking disetujui', 'Reservasi dikonversi menjadi peminjaman aktif.', 'success')
+      loadAll()
+    } catch (err) {
+      notify('Gagal menyetujui booking', err instanceof Error ? err.message : undefined, 'error')
+    }
+  }
+
+  const handleCancelReservation = async (resId: number) => {
+    try {
+      await api.reservations.cancel(resId)
+      notify('Booking dibatalkan', 'Reservasi berhasil dibatalkan.', 'info')
+      loadAll()
+    } catch (err) {
+      notify('Gagal membatalkan booking', err instanceof Error ? err.message : undefined, 'error')
+    }
+  }
+
   const openAddBook = () => {
     setEditingBook(null)
     setBookForm({
@@ -204,25 +244,25 @@ export function AdminDashboardPage() {
     try {
       if (editingBook) {
         await api.books.update(editingBook.id, bookForm)
-        notify('Buku Diperbarui', `"${bookForm.judul}" berhasil diperbarui.`, 'success')
+        notify('Buku diperbarui', `"${bookForm.judul}" berhasil diperbarui.`, 'success')
       } else {
         await api.books.create(bookForm)
-        notify('Buku Ditambahkan', `"${bookForm.judul}" berhasil ditambahkan ke katalog.`, 'success')
+        notify('Buku ditambahkan', `"${bookForm.judul}" ditambahkan ke katalog.`, 'success')
       }
       setDrawerOpen(false)
       loadAll()
     } catch (err) {
-      notify('Gagal Menyimpan Buku', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal menyimpan buku', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
   const handleDeleteBook = async (book: Book) => {
     try {
       await api.books.delete(book.id)
-      notify('Buku Dihapus', `"${book.judul}" telah dihapus.`, 'info')
+      notify('Buku dihapus', `"${book.judul}" telah dihapus.`, 'info')
       loadAll()
     } catch (err) {
-      notify('Gagal Menghapus Buku', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal menghapus buku', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
@@ -231,11 +271,11 @@ export function AdminDashboardPage() {
     if (!newCategoryName.trim()) return
     try {
       await api.categories.create({ nama_kategori: newCategoryName.trim() })
-      notify('Kategori Ditambahkan', `Kategori "${newCategoryName}" berhasil dibuat.`, 'success')
+      notify('Kategori ditambahkan', `Kategori "${newCategoryName}" berhasil dibuat.`, 'success')
       setNewCategoryName('')
       loadAll()
     } catch (err) {
-      notify('Gagal Menambah Kategori', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal menambah kategori', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
@@ -243,511 +283,465 @@ export function AdminDashboardPage() {
     try {
       const updated = await api.users.toggleStatus(member.id)
       notify(
-        'Status Anggota Diperbarui',
+        'Status anggota diperbarui',
         `${updated.nama} kini ${updated.is_active ? 'Aktif' : 'Ditangguhkan'}.`,
         'info',
       )
       loadAll()
     } catch (err) {
-      notify('Gagal Mengubah Status', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal mengubah status', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
   const handleExportCsv = async () => {
     try {
       await api.reports.exportCsv()
-      notify('Ekspor CSV Berhasil', 'Laporan sirkulasi berhasil diunduh.', 'success')
+      notify('Ekspor CSV berhasil', 'Laporan sirkulasi berhasil diunduh.', 'success')
     } catch (err) {
-      notify('Gagal Ekspor CSV', err instanceof Error ? err.message : undefined, 'error')
+      notify('Gagal ekspor CSV', err instanceof Error ? err.message : undefined, 'error')
     }
   }
 
-  const pendingReservations = reservations.filter((r) => r.status === 'menunggu')
-  const filteredReportLoans =
-    reportFilter === 'all' ? loans : loans.filter((l) => l.status === reportFilter)
-
   return (
-    <div className="min-h-screen bg-muted/20">
-      <Navbar />
+    <AppShell>
+      {/* Header + Search */}
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-tight text-[#111827]">Meja pustakawan</h1>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Portal Administrator SiPustaka
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Kelola katalog buku, sirkulasi peminjaman, persetujuan booking, dan laporan MIS.
-            </p>
-          </div>
-          <Button onClick={handleExportCsv} variant="outline" className="gap-2 self-start">
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari judul, penulis, atau ISBN"
+            className="h-10 w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#1E439C] focus:outline-none"
+          />
         </div>
+      </div>
 
-        {/* Due-today / overdue alert */}
-        {summary && (summary.due_today_loans > 0 || summary.overdue_loans > 0) && (
-          <div className="flex items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-            <AlertTriangle className="h-5 w-5 shrink-0" />
-            <span>
-              Perhatian Sirkulasi: Terdapat{' '}
-              <strong>{summary.due_today_loans}</strong> peminjaman jatuh tempo hari ini dan{' '}
-              <strong>{summary.overdue_loans}</strong> peminjaman berstatus terlambat.
-            </span>
-          </div>
-        )}
-
-        {/* KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Total Judul / Stok</CardDescription>
-              <CardTitle className="text-2xl">
-                {summary ? `${summary.total_books} / ${summary.available_copies}` : '-'}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Anggota Aktif</CardDescription>
-              <CardTitle className="text-2xl">
-                {summary ? `${summary.active_members}/${summary.total_members}` : '-'}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Peminjaman Aktif</CardDescription>
-              <CardTitle className="text-2xl">{summary?.active_loans ?? '-'}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Booking Menunggu</CardDescription>
-              <CardTitle className="text-2xl">{summary?.pending_reservations ?? '-'}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Denda Belum Lunas</CardDescription>
-              <CardTitle className="text-2xl text-destructive">
-                {summary ? formatRupiah(summary.total_fines_unpaid) : '-'}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+      {/* 5 Solid Cobalt KPI Cards */}
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{summary?.active_loans ?? '-'}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">pinjaman aktif</div>
         </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{summary?.overdue_loans ?? '-'}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">terlambat</div>
+        </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{summary?.pending_reservations ?? '-'}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">booking menunggu</div>
+        </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">
+            {summary ? formatRupiah(summary.total_fines_unpaid) : '-'}
+          </div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">denda belum lunas</div>
+        </div>
+        <div className="col-span-2 rounded-xl bg-[#1E439C] px-5 py-4 text-white lg:col-span-1">
+          <div className="text-2xl font-bold">
+            {summary ? `${summary.active_members}/${summary.total_members}` : '-'}
+          </div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">anggota aktif</div>
+        </div>
+      </div>
 
-        {/* Admin Workspace Tabs (beUI) */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} variant="underline">
-          <TabsList>
-            <TabsTrigger value="sirkulasi">Sirkulasi & Booking</TabsTrigger>
-            <TabsTrigger value="katalog">Katalog & Kategori</TabsTrigger>
-            <TabsTrigger value="anggota">Anggota</TabsTrigger>
-            <TabsTrigger value="laporan">Laporan MIS</TabsTrigger>
-          </TabsList>
+      {/* 12-Day Due-Date Timeline */}
+      <section className="mb-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
+        <h2 className="mb-4 text-sm font-bold text-[#111827]">Jatuh tempo 12 hari ke depan</h2>
 
-          {/* TAB 1: Sirkulasi & Booking */}
-          <TabsContent value="sirkulasi" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Catat Peminjaman Baru</CardTitle>
-                <CardDescription>
-                  Validasi akun aktif, batas maksimal 3 buku, dan pengurangan stok otomatis.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleCreateLoan} className="grid gap-3 sm:grid-cols-3">
-                  <select
-                    required
-                    value={loanUserId}
-                    onChange={(e) => setLoanUserId(e.target.value)}
-                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                  >
-                    <option value="">Pilih Anggota...</option>
-                    {members
-                      .filter((m) => m.is_active)
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.nama} ({m.nim_nip})
-                        </option>
-                      ))}
-                  </select>
-
-                  <select
-                    required
-                    value={loanBookId}
-                    onChange={(e) => setLoanBookId(e.target.value)}
-                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                  >
-                    <option value="">Pilih Buku Tersedia...</option>
-                    {books
-                      .filter((b) => b.stok_tersedia > 0)
-                      .map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.judul} (Stok: {b.stok_tersedia})
-                        </option>
-                      ))}
-                  </select>
-
-                  <Button type="submit" className="gap-1.5">
-                    <Plus className="h-4 w-4" />
-                    Proses Peminjaman
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Antrean Booking Online ({pendingReservations.length})
-                </CardTitle>
-                <CardDescription>
-                  Setujui booking anggota untuk langsung dikonversi menjadi transaksi peminjaman.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {pendingReservations.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">
-                    Tidak ada booking yang menunggu persetujuan.
-                  </p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Anggota</TableHead>
-                        <TableHead>Judul Buku</TableHead>
-                        <TableHead>Tanggal Booking</TableHead>
-                        <TableHead className="text-right">Aksi</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pendingReservations.map((res) => (
-                        <TableRow key={res.id}>
-                          <TableCell>
-                            <div className="font-medium">{res.user_nama}</div>
-                            <div className="text-xs text-muted-foreground">{res.user_nim_nip}</div>
-                          </TableCell>
-                          <TableCell>{res.book_judul}</TableCell>
-                          <TableCell className="text-xs">
-                            {new Date(res.tanggal_booking).toLocaleString('id-ID')}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              className="gap-1"
-                              onClick={() => handleApproveReservation(res.id)}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Setujui ke Peminjaman
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Pengembalian & Penyelesaian Denda</CardTitle>
-                <CardDescription>
-                  Denda keterlambatan dihitung otomatis sebesar Rp 2.000 / hari saat pengembalian.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Kode</TableHead>
-                      <TableHead>Anggota</TableHead>
-                      <TableHead>Buku</TableHead>
-                      <TableHead>Jatuh Tempo</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Denda</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {loans.map((ln) => {
-                      const fine = ln.status === 'dikembalikan' ? ln.denda : ln.estimated_fine
+        <div className="overflow-x-auto">
+          <div className="grid min-w-[920px] grid-cols-12 gap-2">
+            {timelineDays.map((day) => {
+              const dueLoans = activeLoans.filter((l) => l.tanggal_jatuh_tempo === day.iso)
+              return (
+                <div
+                  key={day.iso}
+                  className={cn(
+                    'min-h-[148px] rounded-lg p-2',
+                    day.isToday ? 'bg-[#E8EEFB]' : 'bg-[#F4F6FA]',
+                  )}
+                >
+                  <div className="mb-2 text-[11px] font-semibold text-[#111827]">{day.label}</div>
+                  <div className="space-y-1.5">
+                    {dueLoans.map((ln) => {
+                      const isOverdue = ln.status === 'terlambat'
                       return (
-                        <TableRow key={ln.id}>
-                          <TableCell className="font-mono text-xs">{ln.kode_transaksi}</TableCell>
-                          <TableCell>
-                            <div className="text-sm font-medium">{ln.user_nama}</div>
-                            <div className="text-xs text-muted-foreground">{ln.user_nim_nip}</div>
-                          </TableCell>
-                          <TableCell className="max-w-[220px] truncate text-sm">
-                            {ln.book_judul}
-                          </TableCell>
-                          <TableCell className="text-xs">{ln.tanggal_jatuh_tempo}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={
-                                ln.status === 'dikembalikan'
-                                  ? 'secondary'
-                                  : ln.status === 'terlambat'
-                                    ? 'destructive'
-                                    : 'default'
-                              }
-                            >
-                              {ln.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            {fine > 0 ? (
-                              <span className={ln.is_fine_paid ? 'text-muted-foreground' : 'font-semibold text-destructive'}>
-                                {formatRupiah(fine)} ({ln.is_fine_paid ? 'Lunas' : 'Belum'})
-                              </span>
-                            ) : (
-                              '-'
-                            )}
-                          </TableCell>
-                          <TableCell className="space-x-2 text-right">
-                            {ln.status !== 'dikembalikan' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="gap-1"
-                                onClick={() => handleReturnBook(ln.id)}
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                Kembalikan
-                              </Button>
-                            )}
-                            {ln.status === 'dikembalikan' && ln.denda > 0 && !ln.is_fine_paid && (
-                              <Button
-                                size="sm"
-                                className="gap-1"
-                                onClick={() => handlePayFine(ln.id)}
-                              >
-                                <Wallet className="h-3.5 w-3.5" />
-                                Lunasi Denda
-                              </Button>
-                            )}
-                          </TableCell>
-                        </TableRow>
+                        <div
+                          key={ln.id}
+                          className={cn(
+                            'rounded-md p-1.5 text-[10px] leading-tight',
+                            isOverdue
+                              ? 'bg-[#FEE2E2] text-[#991B1B]'
+                              : 'bg-[#B5C7F2] text-[#111827]',
+                          )}
+                        >
+                          <div className="font-bold">
+                            {ln.book_judul ? getShortBookTitle(ln.book_judul) : 'Buku'}
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] opacity-85">
+                            {ln.user_nama}
+                          </div>
+                        </div>
                       )
                     })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Middle 2-Column Action Area */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-2">
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">Pinjaman aktif</h2>
+
+          {activeLoans.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#64748B]">
+              Tidak ada pinjaman aktif saat ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {activeLoans.map((ln) => {
+                const rem = getRemainingLabel(ln.tanggal_jatuh_tempo)
+                return (
+                  <div
+                    key={ln.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
+                        {ln.book_judul ? getShortBookTitle(ln.book_judul) : ln.book_judul}
+                      </p>
+                      <p className="text-xs text-[#64748B]">
+                        {ln.user_nama} · {ln.kode_transaksi}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <span
+                        className={cn(
+                          'text-xs font-medium',
+                          rem.overdue ? 'text-red-600' : 'text-[#64748B]',
+                        )}
+                      >
+                        {rem.text}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleReturnBook(ln.id)}
+                        className="rounded-full bg-[#1E439C] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#17357D]"
+                      >
+                        Kembalikan
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">Pinjamkan buku</h2>
+
+          <form onSubmit={handleCreateLoan} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#111827]">Anggota</label>
+              <select
+                required
+                value={loanUserId}
+                onChange={(e) => setLoanUserId(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#111827] focus:border-[#1E439C] focus:outline-none"
+              >
+                <option value="">Pilih anggota</option>
+                {members
+                  .filter((m) => m.is_active)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nama} ({m.nim_nip})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#111827]">Buku</label>
+              <select
+                required
+                value={loanBookId}
+                onChange={(e) => setLoanBookId(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#111827] focus:border-[#1E439C] focus:outline-none"
+              >
+                <option value="">Pilih buku tersedia</option>
+                {books
+                  .filter((b) => b.stok_tersedia > 0)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {getShortBookTitle(b.judul)} ({b.stok_tersedia}/{b.stok_total})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              className="mt-2 w-full rounded-full bg-[#2554C7] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E439C]"
+            >
+              Proses peminjaman
+            </button>
+          </form>
+        </section>
+      </div>
+
+      {/* Bottom 2-Column Inventory & Quota Summary */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-2">
+          <h2 className="mb-4 text-sm font-bold text-[#111827]">Ketersediaan per judul</h2>
+
+          <div className="space-y-2.5">
+            {filteredBooks.map((book) => {
+              const avail = book.stok_tersedia
+              const borrowed = Math.max(0, book.stok_total - book.stok_tersedia)
+              return (
+                <div key={book.id} className="grid grid-cols-12 items-center gap-3 text-xs">
+                  <span className="col-span-5 truncate font-medium text-[#111827] sm:col-span-4">
+                    {getShortBookTitle(book.judul)}
+                  </span>
+                  <div className="col-span-5 flex flex-wrap items-center gap-1 sm:col-span-6">
+                    {Array.from({ length: avail }).map((_, i) => (
+                      <span key={`a-${i}`} className="h-3.5 w-5 rounded-[3px] bg-[#2554C7]" />
+                    ))}
+                    {Array.from({ length: borrowed }).map((_, i) => (
+                      <span key={`b-${i}`} className="h-3.5 w-5 rounded-[3px] bg-[#B5C7F2]" />
+                    ))}
+                  </div>
+                  <span className="col-span-2 text-right font-medium text-[#64748B]">
+                    {book.stok_tersedia}/{book.stok_total}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className="space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <div>
+            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">Jatah anggota</h2>
+            <div className="space-y-1.5 text-xs text-[#111827]">
+              {members.map((m) => {
+                const count = loans.filter(
+                  (l) => l.user_id === m.id && l.status !== 'dikembalikan',
+                ).length
+                return (
+                  <p key={m.id}>
+                    {m.nama}: <span className="font-bold">{count} dari 3</span>
+                  </p>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E2E8F0] pt-4">
+            <h2 className="mb-2.5 text-sm font-bold text-[#111827]">Sudah kembali</h2>
+            {returnedLoans.length === 0 ? (
+              <p className="text-xs text-[#64748B]">Belum ada pengembalian.</p>
+            ) : (
+              <div className="space-y-2.5 text-xs">
+                {returnedLoans.map((ln) => (
+                  <div key={ln.id} className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-[#111827]">
+                        {ln.book_judul ? getShortBookTitle(ln.book_judul) : ln.book_judul},{' '}
+                        {ln.user_nama}
+                      </p>
+                      <p className="text-[#64748B]">
+                        {ln.denda > 0
+                          ? `Denda ${formatRupiah(ln.denda)}, ${ln.is_fine_paid ? 'lunas' : 'belum lunas'}`
+                          : 'Tanpa denda'}
+                      </p>
+                    </div>
+                    {ln.denda > 0 && !ln.is_fine_paid && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayFine(ln.id)}
+                        className="shrink-0 rounded-full bg-[#1E439C] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#17357D]"
+                      >
+                        Lunasi
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Management Tabs: Booking, Katalog/Drawer, Anggota, Export CSV */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-sm font-bold text-[#111827]">Pengelolaan & Laporan</h2>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 self-start rounded-full border border-[#E2E8F0] bg-white px-4 py-1.5 text-xs font-semibold text-[#1E439C] hover:bg-[#F4F6FA]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+        </div>
+
+        <Tabs value={manageTab} onValueChange={setManageTab} variant="underline">
+          <TabsList>
+            <TabsTrigger value="booking">
+              Booking masuk ({pendingReservations.length})
+            </TabsTrigger>
+            <TabsTrigger value="katalog">Kelola buku & kategori</TabsTrigger>
+            <TabsTrigger value="anggota">Kelola anggota</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="booking">
+            {pendingReservations.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#64748B]">
+                Tidak ada booking menunggu persetujuan.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#E2E8F0]">
+                {pendingReservations.map((res) => (
+                  <div
+                    key={res.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#111827]">{res.book_judul}</p>
+                      <p className="text-xs text-[#64748B]">
+                        {res.user_nama} ({res.user_nim_nip}) ·{' '}
+                        {new Date(res.tanggal_booking).toLocaleDateString('id-ID')}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCancelReservation(res.id)}
+                        className="rounded-full border border-[#E2E8F0] px-3 py-1 text-xs font-medium text-[#64748B] hover:bg-[#F4F6FA]"
+                      >
+                        Batalkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApproveReservation(res.id)}
+                        className="rounded-full bg-[#1E439C] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#17357D]"
+                      >
+                        Setujui ke peminjaman
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </TabsContent>
 
-          {/* TAB 2: Katalog & Kategori */}
-          <TabsContent value="katalog" className="space-y-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle className="text-base">Manajemen Koleksi Buku</CardTitle>
-                  <CardDescription>Tambah, ubah lokasi rak, atau perbarui stok buku.</CardDescription>
-                </div>
-                <Button onClick={openAddBook} className="gap-1.5">
-                  <Plus className="h-4 w-4" />
-                  Tambah Buku
+          <TabsContent value="katalog" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <form onSubmit={handleAddCategory} className="flex items-center gap-2">
+                <Input
+                  placeholder="Tambah kategori baru..."
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="h-9 w-56 text-xs"
+                />
+                <Button type="submit" variant="outline" size="sm">
+                  Tambah kategori
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>ISBN</TableHead>
-                      <TableHead>Judul</TableHead>
-                      <TableHead>Kategori</TableHead>
-                      <TableHead>Rak</TableHead>
-                      <TableHead>Stok</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {books.map((b) => (
-                      <TableRow key={b.id}>
-                        <TableCell className="font-mono text-xs">{b.isbn}</TableCell>
-                        <TableCell>
-                          <div className="font-medium">{b.judul}</div>
-                          <div className="text-xs text-muted-foreground">{b.penulis}</div>
-                        </TableCell>
-                        <TableCell className="text-xs">{b.category_name}</TableCell>
-                        <TableCell className="font-mono text-xs">{b.lokasi_rak}</TableCell>
-                        <TableCell className="text-xs">
-                          {b.stok_tersedia} / {b.stok_total}
-                        </TableCell>
-                        <TableCell className="space-x-1 text-right">
-                          <Button size="icon" variant="ghost" onClick={() => openEditBook(b)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteBook(b)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+              </form>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Kategori Buku</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <form onSubmit={handleAddCategory} className="flex gap-2">
-                  <Input
-                    placeholder="Nama kategori baru..."
-                    value={newCategoryName}
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    className="max-w-xs"
-                  />
-                  <Button type="submit" variant="secondary">
-                    Tambah Kategori
-                  </Button>
-                </form>
-                <div className="flex flex-wrap gap-2">
-                  {categories.map((c) => (
-                    <Badge key={c.id} variant="outline" className="px-3 py-1">
-                      {c.nama_kategori}
-                    </Badge>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+              <button
+                type="button"
+                onClick={openAddBook}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#1E439C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17357D]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah buku
+              </button>
+            </div>
 
-          {/* TAB 3: Anggota */}
-          <TabsContent value="anggota">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Daftar Anggota Perpustakaan</CardTitle>
-                <CardDescription>
-                  Aktifkan atau tangguhkan akun anggota yang bermasalah.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>NIM / NIP</TableHead>
-                      <TableHead>Nama</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {members.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell className="font-mono text-xs">{m.nim_nip}</TableCell>
-                        <TableCell className="font-medium">{m.nama}</TableCell>
-                        <TableCell className="text-xs">{m.email}</TableCell>
-                        <TableCell>
-                          <Badge variant={m.is_active ? 'default' : 'destructive'}>
-                            {m.is_active ? 'Aktif' : 'Ditangguhkan'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-1.5"
-                            onClick={() => handleToggleMember(m)}
-                          >
-                            {m.is_active ? (
-                              <>
-                                <UserX className="h-3.5 w-3.5" />
-                                Tangguhkan
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="h-3.5 w-3.5" />
-                                Aktifkan
-                              </>
-                            )}
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* TAB 4: Laporan MIS */}
-          <TabsContent value="laporan">
-            <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <CardTitle className="text-base">Log Transaksi Sirkulasi (MIS)</CardTitle>
-                  <CardDescription>
-                    Filter riwayat sirkulasi atau unduh dalam format CSV.
-                  </CardDescription>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(['all', 'dipinjam', 'terlambat', 'dikembalikan'] as const).map((st) => (
-                    <Button
-                      key={st}
-                      size="sm"
-                      variant={reportFilter === st ? 'default' : 'outline'}
-                      onClick={() => setReportFilter(st)}
-                    >
-                      {st === 'all' ? 'Semua' : st}
+            <div className="divide-y divide-[#E2E8F0]">
+              {filteredBooks.map((b) => (
+                <div
+                  key={b.id}
+                  className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-[#111827]">{b.judul}</p>
+                    <p className="text-[11px] text-[#64748B]">
+                      {b.isbn} · {b.category_name} · Rak {b.lokasi_rak} · Stok {b.stok_tersedia}/
+                      {b.stok_total}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button size="icon" variant="ghost" onClick={() => openEditBook(b)}>
+                      <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                  ))}
-                  <Button size="sm" variant="secondary" onClick={handleExportCsv} className="gap-1.5">
-                    <Download className="h-3.5 w-3.5" />
-                    Export CSV
-                  </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="text-red-600 hover:text-red-700"
+                      onClick={() => handleDeleteBook(b)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Kode</TableHead>
-                      <TableHead>Anggota</TableHead>
-                      <TableHead>Buku</TableHead>
-                      <TableHead>Pinjam</TableHead>
-                      <TableHead>Kembali</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Denda</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredReportLoans.map((ln) => (
-                      <TableRow key={ln.id}>
-                        <TableCell className="font-mono text-xs">{ln.kode_transaksi}</TableCell>
-                        <TableCell className="text-xs">{ln.user_nama}</TableCell>
-                        <TableCell className="text-xs">{ln.book_judul}</TableCell>
-                        <TableCell className="text-xs">{ln.tanggal_pinjam}</TableCell>
-                        <TableCell className="text-xs">{ln.tanggal_kembali || '-'}</TableCell>
-                        <TableCell>
-                          <Badge variant={ln.status === 'terlambat' ? 'destructive' : 'secondary'}>
-                            {ln.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {formatRupiah(ln.status === 'dikembalikan' ? ln.denda : ln.estimated_fine)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+              ))}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="anggota">
+            <div className="divide-y divide-[#E2E8F0]">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-[#111827]">{m.nama}</p>
+                    <p className="text-xs text-[#64748B]">
+                      {m.nim_nip} · {m.email}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Badge variant={m.is_active ? 'default' : 'destructive'}>
+                      {m.is_active ? 'Aktif' : 'Ditangguhkan'}
+                    </Badge>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMember(m)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] px-3 py-1 text-xs font-medium text-[#111827] hover:bg-[#F4F6FA]"
+                    >
+                      {m.is_active ? (
+                        <>
+                          <UserX className="h-3.5 w-3.5" />
+                          Tangguhkan
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck className="h-3.5 w-3.5" />
+                          Aktifkan
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </TabsContent>
         </Tabs>
-      </main>
+      </section>
 
       {/* Add / Edit Book Drawer (beUI) */}
       <Drawer
@@ -755,14 +749,11 @@ export function AdminDashboardPage() {
         onOpenChange={setDrawerOpen}
         side="right"
         ariaLabel={editingBook ? 'Edit Buku' : 'Tambah Buku'}
-        className="w-full max-w-md overflow-y-auto bg-card p-6 text-card-foreground shadow-xl"
+        className="w-full max-w-md overflow-y-auto bg-white p-6 text-[#111827]"
       >
-        <div className="mb-4 flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-bold">
-            {editingBook ? 'Edit Data Buku' : 'Tambah Buku Baru'}
-          </h2>
-        </div>
+        <h2 className="mb-4 text-lg font-bold">
+          {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+        </h2>
 
         <form onSubmit={handleSaveBook} className="space-y-3">
           <div>
@@ -774,7 +765,7 @@ export function AdminDashboardPage() {
             />
           </div>
           <div>
-            <label className="text-xs font-medium">Judul Buku</label>
+            <label className="text-xs font-medium">Judul buku</label>
             <Input
               required
               value={bookForm.judul}
@@ -799,7 +790,7 @@ export function AdminDashboardPage() {
               />
             </div>
             <div>
-              <label className="text-xs font-medium">Tahun Terbit</label>
+              <label className="text-xs font-medium">Tahun terbit</label>
               <Input
                 type="number"
                 required
@@ -812,7 +803,7 @@ export function AdminDashboardPage() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-medium">Lokasi Rak</label>
+              <label className="text-xs font-medium">Lokasi rak</label>
               <Input
                 required
                 value={bookForm.lokasi_rak}
@@ -826,7 +817,7 @@ export function AdminDashboardPage() {
                 onChange={(e) =>
                   setBookForm({ ...bookForm, category_id: Number(e.target.value) })
                 }
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -838,7 +829,7 @@ export function AdminDashboardPage() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-medium">Stok Total</label>
+              <label className="text-xs font-medium">Stok total</label>
               <Input
                 type="number"
                 min={0}
@@ -850,7 +841,7 @@ export function AdminDashboardPage() {
               />
             </div>
             <div>
-              <label className="text-xs font-medium">Stok Tersedia</label>
+              <label className="text-xs font-medium">Stok tersedia</label>
               <Input
                 type="number"
                 min={0}
@@ -864,13 +855,22 @@ export function AdminDashboardPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={() => setDrawerOpen(false)}>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="rounded-full border border-[#E2E8F0] px-4 py-2 text-xs font-medium text-[#111827] hover:bg-[#F4F6FA]"
+            >
               Batal
-            </Button>
-            <Button type="submit">Simpan Buku</Button>
+            </button>
+            <button
+              type="submit"
+              className="rounded-full bg-[#1E439C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#17357D]"
+            >
+              Simpan buku
+            </button>
           </div>
         </form>
       </Drawer>
-    </div>
+    </AppShell>
   )
 }

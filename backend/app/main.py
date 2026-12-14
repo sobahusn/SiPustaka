@@ -8,7 +8,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.database import create_db_and_tables
-from app.routers import auth, books, categories, loans, reports, reservations, users
+from app.routers import auth, books, categories, loans, public, reports, reservations, users
 from app.security import limiter
 
 load_dotenv()
@@ -59,6 +59,7 @@ def health_check() -> dict[str, str]:
 
 
 app.include_router(auth.router)
+app.include_router(public.router)
 app.include_router(categories.router)
 app.include_router(books.router)
 app.include_router(users.router)

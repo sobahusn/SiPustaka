@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { BookOpen } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -40,18 +39,13 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 px-4 py-10">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow">
-          <BookOpen className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">SiPustaka</h1>
-          <p className="text-xs text-muted-foreground">Pendaftaran Anggota Perpustakaan</p>
-        </div>
-      </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F6FA] px-4 py-10">
+      <Link to="/" className="mb-6 text-center">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1E439C]">SiPustaka</h1>
+        <p className="text-xs text-[#64748B]">Pendaftaran Anggota Perpustakaan</p>
+      </Link>
 
-      <Card className="w-full max-w-md shadow-sm">
+      <Card className="w-full max-w-md border-[#E2E8F0] bg-white shadow-none">
         <CardHeader>
           <CardTitle className="text-xl">Daftar Akun Anggota</CardTitle>
           <CardDescription>Lengkapi data identitas mahasiswa atau dosen Anda.</CardDescription>

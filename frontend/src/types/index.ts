@@ -78,6 +78,13 @@ export interface Reservation {
   book_stok_tersedia?: number | null
 }
 
+export interface PublicStats {
+  total_exemplars: number
+  available_titles: number
+  available_exemplars: number
+  active_members: number
+}
+
 export interface ReportSummary {
   total_books: number
   total_copies: number

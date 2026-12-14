@@ -3,6 +3,7 @@ import type {
   Category,
   Loan,
   PaginatedBooks,
+  PublicStats,
   ReportSummary,
   Reservation,
   TokenResponse,
@@ -88,6 +89,10 @@ export const api = {
         body: JSON.stringify(payload),
       }),
     me: () => request<User>('/auth/me'),
+  },
+
+  public: {
+    stats: () => request<PublicStats>('/public/stats'),
   },
 
   categories: {

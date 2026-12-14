@@ -1,70 +1,75 @@
-import { useEffect, useState } from 'react'
-import { BookmarkPlus, BookOpen, MapPin, Search, X } from 'lucide-react'
-import { MorphingModal } from '@/components/motion/morphing-modal'
-import { Tabs, TabsList, TabsTrigger } from '@/components/motion/tabs'
-import { Navbar } from '@/components/Navbar'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { useEffect, useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { AppShell } from '@/components/AppShell'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { api } from '@/lib/api'
+import { getShortBookTitle } from '@/lib/bookUtils'
+import { cn } from '@/lib/utils'
 import type { Book, Category } from '@/types'
 
 export function KatalogPage() {
   const { user } = useAuth()
   const { notify } = useToast()
+  const navigate = useNavigate()
 
   const [books, setBooks] = useState<Book[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeCategory, setActiveCategory] = useState('all')
-  const [availableOnly, setAvailableOnly] = useState(false)
-  const [loading, setLoading] = useState(true)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
+  const [loading, setLoading] = useState(true)
   const [bookingLoading, setBookingLoading] = useState(false)
 
   useEffect(() => {
-    api.categories
-      .list()
-      .then(setCategories)
-      .catch(() => {})
+    Promise.all([api.books.list({ limit: 100 }), api.categories.list()])
+      .then(([booksRes, catsRes]) => {
+        setBooks(booksRes.items)
+        setCategories(catsRes)
+        if (booksRes.items.length > 0) {
+          const defaultSelection =
+            booksRes.items.find((b) => b.stok_tersedia < b.stok_total) || booksRes.items[0]
+          setSelectedBook(defaultSelection)
+        }
+      })
+      .catch((err) => {
+        notify('Gagal memuat rak buku', err instanceof Error ? err.message : undefined, 'error')
+      })
+      .finally(() => setLoading(false))
   }, [])
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setLoading(true)
-      api.books
-        .list({
-          q: searchQuery.trim() || undefined,
-          category_id: activeCategory === 'all' ? undefined : Number(activeCategory),
-          available_only: availableOnly,
-          limit: 50,
-        })
-        .then((res) => setBooks(res.items))
-        .catch((err) => {
-          notify('Gagal memuat katalog', err instanceof Error ? err.message : undefined, 'error')
-        })
-        .finally(() => setLoading(false))
-    }, 200)
+  const filteredBooks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return books
+    return books.filter(
+      (b) =>
+        b.judul.toLowerCase().includes(q) ||
+        b.penulis.toLowerCase().includes(q) ||
+        b.isbn.toLowerCase().includes(q) ||
+        b.lokasi_rak.toLowerCase().includes(q),
+    )
+  }, [books, searchQuery])
 
-    return () => clearTimeout(timer)
-  }, [searchQuery, activeCategory, availableOnly])
+  const totalExemplars = books.reduce((sum, b) => sum + b.stok_total, 0)
+  const availableExemplars = books.reduce((sum, b) => sum + b.stok_tersedia, 0)
+  const borrowedExemplars = totalExemplars - availableExemplars
 
-  const handleBookReservation = async (book: Book) => {
+  const handleBooking = async (book: Book) => {
+    if (user?.role === 'admin') {
+      navigate('/admin')
+      return
+    }
     setBookingLoading(true)
     try {
       await api.reservations.create(book.id)
       notify(
-        'Booking Berhasil',
-        `Buku "${book.judul}" telah dibooking. Silakan ambil di meja sirkulasi.`,
+        'Booking berhasil',
+        `Buku "${getShortBookTitle(book.judul)}" siap diproses di meja pustakawan.`,
         'success',
       )
-      setSelectedBook(null)
     } catch (err) {
       notify(
-        'Booking Gagal',
+        'Booking gagal',
         err instanceof Error ? err.message : 'Tidak dapat membooking buku.',
         'error',
       )
@@ -74,188 +79,211 @@ export function KatalogPage() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/20">
-      <Navbar />
+    <AppShell>
+      {/* Header + Search */}
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-tight text-[#111827]">Rak buku</h1>
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Katalog Koleksi Buku</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Cari buku berdasarkan judul, penulis, atau ISBN dan lakukan booking online.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Cari judul, penulis, ISBN..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Button
-              type="button"
-              variant={availableOnly ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setAvailableOnly((prev) => !prev)}
-            >
-              {availableOnly ? 'Tersedia Saja ✓' : 'Semua Stok'}
-            </Button>
-          </div>
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari judul, penulis, atau ISBN"
+            className="h-10 w-full rounded-full border border-[#E2E8F0] bg-white pl-10 pr-4 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#1E439C] focus:outline-none"
+          />
         </div>
+      </div>
 
-        {/* Sliding category tabs (beUI) */}
-        <div className="mb-6 overflow-x-auto pb-1">
-          <Tabs value={activeCategory} onValueChange={setActiveCategory} variant="pill">
-            <TabsList>
-              <TabsTrigger value="all">Semua Kategori</TabsTrigger>
-              {categories.map((cat) => (
-                <TabsTrigger key={cat.id} value={String(cat.id)}>
-                  {cat.nama_kategori}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+      {/* 4 Solid Cobalt KPI Cards */}
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{books.length}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">judul</div>
         </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{totalExemplars}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">eksemplar</div>
+        </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{availableExemplars}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">siap dipinjam</div>
+        </div>
+        <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
+          <div className="text-2xl font-bold">{borrowedExemplars}</div>
+          <div className="mt-0.5 text-xs text-[#DCE5F9]">sedang dipinjam</div>
+        </div>
+      </div>
 
-        {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <Card key={idx} className="h-56 animate-pulse bg-muted/40" />
-            ))}
-          </div>
-        ) : books.length === 0 ? (
-          <Card className="py-12 text-center">
-            <CardContent className="space-y-2">
-              <BookOpen className="mx-auto h-10 w-10 text-muted-foreground" />
-              <p className="text-base font-medium text-foreground">Tidak ada buku ditemukan</p>
-              <p className="text-sm text-muted-foreground">
-                Coba ubah kata kunci pencarian atau pilih kategori lain.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {books.map((book) => {
-              const available = book.stok_tersedia > 0
+      {/* Visual Interactive Bookshelf Grid + Right Detail Inspector */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:col-span-2">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-56 rounded-xl border border-[#E2E8F0] bg-white p-5" />
+            ))
+          ) : (
+            categories.map((cat) => {
+              const shelfBooks = filteredBooks.filter((b) => b.category_id === cat.id)
               return (
-                <Card
-                  key={book.id}
-                  className="flex flex-col justify-between transition-shadow hover:shadow-md"
+                <section
+                  key={cat.id}
+                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5"
                 >
-                  <CardHeader className="pb-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <Badge variant="outline" className="text-[11px]">
-                        {book.category_name || 'Umum'}
-                      </Badge>
-                      <Badge variant={available ? 'default' : 'destructive'} className="text-[11px]">
-                        {available ? `Stok: ${book.stok_tersedia}/${book.stok_total}` : 'Habis'}
-                      </Badge>
-                    </div>
-                    <CardTitle className="line-clamp-2 text-base leading-snug">
-                      {book.judul}
-                    </CardTitle>
-                    <p className="text-xs text-muted-foreground">{book.penulis}</p>
-                  </CardHeader>
+                  <h2 className="mb-4 text-sm font-bold text-[#111827]">{cat.nama_kategori}</h2>
 
-                  <CardContent className="pb-3 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-primary" />
-                      <span>Rak: {book.lokasi_rak}</span>
+                  {shelfBooks.length === 0 ? (
+                    <div className="flex h-32 items-center justify-center border-b-[6px] border-[#1E439C] text-xs text-[#64748B]">
+                      Tidak ada judul cocok
                     </div>
-                    <p className="mt-1">
-                      {book.penerbit} • {book.tahun_terbit}
-                    </p>
-                  </CardContent>
+                  ) : (
+                    <div className="flex items-end gap-1 overflow-x-auto border-b-[6px] border-[#1E439C] pb-0 pt-2">
+                      {shelfBooks.map((book, bIdx) => {
+                        const shortTitle = getShortBookTitle(book.judul)
+                        const isSelected = selectedBook?.id === book.id
+                        const borrowedCount = Math.max(0, book.stok_total - book.stok_tersedia)
+                        const availableCount = book.stok_tersedia
+                        const spineTint = bIdx % 2 === 0 ? 'bg-[#2855C0]' : 'bg-[#183882]'
 
-                  <CardFooter className="pt-0">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setSelectedBook(book)}
-                    >
-                      Lihat Detail & Booking
-                    </Button>
-                  </CardFooter>
-                </Card>
+                        return (
+                          <div
+                            key={book.id}
+                            className={cn(
+                              'flex shrink-0 items-end gap-1 rounded-t-md px-0.5 pt-1',
+                              isSelected && 'bg-[#DCE5F9]/70 ring-1 ring-[#8EA8E5]',
+                            )}
+                          >
+                            {Array.from({ length: availableCount }).map((_, idx) => (
+                              <button
+                                key={`avail-${idx}`}
+                                type="button"
+                                title={`${book.judul} (Tersedia)`}
+                                onClick={() => setSelectedBook(book)}
+                                className={cn(
+                                  'flex h-32 w-7 items-center justify-center rounded-t-sm px-1 text-[10px] font-medium text-white transition-opacity hover:opacity-90',
+                                  spineTint,
+                                )}
+                              >
+                                <span className="truncate [writing-mode:vertical-rl]">
+                                  {shortTitle}
+                                </span>
+                              </button>
+                            ))}
+
+                            {Array.from({ length: borrowedCount }).map((_, idx) => (
+                              <button
+                                key={`borrowed-${idx}`}
+                                type="button"
+                                title={`${book.judul} (Sedang dipinjam)`}
+                                onClick={() => setSelectedBook(book)}
+                                className="flex h-32 w-7 items-center justify-center rounded-t-sm border border-dashed border-[#94A3B8] bg-white px-1 text-[10px] font-medium text-[#64748B] hover:border-[#1E439C]"
+                              >
+                                <span className="[writing-mode:vertical-rl]">Dipinjam</span>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
               )
-            })}
-          </div>
-        )}
-      </main>
+            })
+          )}
+        </div>
 
-      {/* Book Detail & Booking Morphing Modal (beUI) */}
-      <MorphingModal
-        viewId={selectedBook ? 'book-detail' : null}
-        onClose={() => setSelectedBook(null)}
-        placement="center"
-        className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
-      >
-        {selectedBook && (
-          <div data-view="book-detail" className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Badge variant="outline" className="mb-2">
-                  {selectedBook.category_name || 'Koleksi'}
-                </Badge>
-                <h2 className="text-xl font-bold leading-snug">{selectedBook.judul}</h2>
-                <p className="text-sm text-muted-foreground">oleh {selectedBook.penulis}</p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Tutup"
-                onClick={() => setSelectedBook(null)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
+        {/* Right Detail Inspector */}
+        <aside className="lg:sticky lg:top-6 lg:self-start">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+            {selectedBook ? (
+              <>
+                <div className="flex h-36 w-full items-end rounded-lg bg-[#1E439C] p-4 text-white">
+                  <span className="text-lg font-bold leading-snug">
+                    {getShortBookTitle(selectedBook.judul)}
+                  </span>
+                </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
-              <div>
-                <span className="text-xs text-muted-foreground">ISBN</span>
-                <p className="font-mono font-medium">{selectedBook.isbn}</p>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground">Lokasi Rak</span>
-                <p className="font-medium">{selectedBook.lokasi_rak}</p>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground">Penerbit & Tahun</span>
-                <p className="font-medium">
-                  {selectedBook.penerbit} ({selectedBook.tahun_terbit})
-                </p>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground">Ketersediaan</span>
-                <p className="font-medium">
-                  {selectedBook.stok_tersedia} dari {selectedBook.stok_total} eksemplar
-                </p>
-              </div>
-            </div>
+                <h3 className="mt-4 text-base font-bold leading-snug text-[#111827]">
+                  {selectedBook.judul}
+                </h3>
+                <p className="mt-1 text-xs text-[#64748B]">{selectedBook.penulis}</p>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setSelectedBook(null)}>
-                Tutup
-              </Button>
-              {user?.role === 'member' && (
-                <Button
-                  disabled={selectedBook.stok_tersedia <= 0 || bookingLoading}
-                  onClick={() => handleBookReservation(selectedBook)}
-                  className="gap-1.5"
+                <div className="mt-4 space-y-1 text-xs text-[#111827]">
+                  <p>
+                    Lokasi <span className="font-bold">{selectedBook.lokasi_rak}</span>
+                  </p>
+                  <p>
+                    Tersedia{' '}
+                    <span className="font-bold">
+                      {selectedBook.stok_tersedia}/{selectedBook.stok_total}
+                    </span>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    bookingLoading || (user?.role === 'member' && selectedBook.stok_tersedia <= 0)
+                  }
+                  onClick={() => handleBooking(selectedBook)}
+                  className="mt-5 w-full rounded-full bg-[#2554C7] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E439C] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <BookmarkPlus className="h-4 w-4" />
-                  {bookingLoading ? 'Memproses...' : 'Booking Buku'}
-                </Button>
-              )}
-            </div>
+                  {user?.role === 'admin'
+                    ? 'Pinjamkan di meja pustakawan'
+                    : bookingLoading
+                      ? 'Memproses...'
+                      : selectedBook.stok_tersedia > 0
+                        ? 'Booking buku ini'
+                        : 'Stok habis'}
+                </button>
+              </>
+            ) : (
+              <p className="py-12 text-center text-xs text-[#64748B]">
+                Pilih punggung buku pada rak untuk melihat detail.
+              </p>
+            )}
           </div>
-        )}
-      </MorphingModal>
-    </div>
+        </aside>
+      </div>
+
+      {/* Bottom Table: Semua judul */}
+      <section className="mt-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
+        <h2 className="mb-4 text-sm font-bold text-[#111827]">Semua judul</h2>
+
+        <div className="divide-y divide-[#E2E8F0]">
+          {filteredBooks.map((book) => {
+            const pct =
+              book.stok_total > 0 ? Math.round((book.stok_tersedia / book.stok_total) * 100) : 0
+            return (
+              <button
+                key={book.id}
+                type="button"
+                onClick={() => setSelectedBook(book)}
+                className="grid w-full grid-cols-12 items-center gap-3 py-3 text-left text-xs transition-colors hover:bg-[#F4F6FA]"
+              >
+                <span className="col-span-5 truncate font-semibold text-[#111827] sm:col-span-4">
+                  {book.judul}
+                </span>
+                <span className="col-span-4 hidden truncate text-[#64748B] sm:col-span-4 sm:block">
+                  {book.penulis}
+                </span>
+                <span className="col-span-3 font-mono text-[#64748B] sm:col-span-2">
+                  {book.lokasi_rak}
+                </span>
+                <div className="col-span-4 flex items-center justify-end gap-3 sm:col-span-2">
+                  <div className="h-2.5 w-20 overflow-hidden rounded-sm bg-[#DCE5F9]">
+                    <div className="h-full bg-[#2554C7]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="w-8 text-right font-medium text-[#64748B]">
+                    {book.stok_tersedia}/{book.stok_total}
+                  </span>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+    </AppShell>
   )
 }
