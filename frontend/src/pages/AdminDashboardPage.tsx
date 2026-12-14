@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Download,
   Pencil,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppShell } from "@/components/AppShell";
-import { DueDateTimelinePanel } from "@/components/DueDateTimelinePanel";
+import { DueDateCalendarPanel } from "@/components/DueDateCalendarPanel";
 import { Button as MotionButton } from "@/components/motion/button/base";
 import {
   Tabs,
@@ -127,6 +127,8 @@ export function AdminDashboardPage() {
 
   const [loanUserId, setLoanUserId] = useState("");
   const [loanBookId, setLoanBookId] = useState("");
+  const [loanDurationDays, setLoanDurationDays] = useState<number>(7);
+  const loanFormRef = useRef<HTMLElement>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
@@ -195,6 +197,7 @@ export function AdminDashboardPage() {
       const res = await api.loans.create({
         user_id: Number(loanUserId),
         book_id: Number(loanBookId),
+        duration_days: loanDurationDays,
       });
       applyLoanCreatedPatch(res);
       notify(
@@ -485,10 +488,24 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
-      <DueDateTimelinePanel
+      <DueDateCalendarPanel
         activeLoans={activeLoans}
+        books={books}
         onReturn={handleReturnBook}
         onExtend={handleExtendLoan}
+        onSelectEmptyDay={(isoDate) => {
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const [y, m, d] = isoDate.split("-").map(Number);
+          const target = new Date(y, m - 1, d);
+          const diff = Math.round(
+            (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          if (diff >= 1 && diff <= 30) {
+            setLoanDurationDays(diff);
+            loanFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }}
       />
 
       {/* Middle 2-Column Action Area */}
@@ -546,10 +563,16 @@ export function AdminDashboardPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-          <h2 className="mb-4 text-sm font-bold text-[#111827]">
-            Pinjamkan buku
-          </h2>
+        <section
+          ref={loanFormRef}
+          className="rounded-xl border border-[#E2E8F0] bg-white p-5"
+        >
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-[#111827]">Pinjamkan buku</h2>
+            <span className="rounded-full bg-[#E8EEFB] px-2.5 py-0.5 text-[11px] font-medium text-[#1E439C]">
+              Durasi {loanDurationDays} hari
+            </span>
+          </div>
 
           <form onSubmit={handleCreateLoan} className="space-y-3">
             <div>
