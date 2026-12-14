@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="frontend/public/favicon.svg" alt="SiPustaka Logo" width="64" height="64" />
+</p>
+
 # SiPustaka: Sistem Informasi Manajemen Perpustakaan Berbasis Web
 
 SiPustaka adalah aplikasi web manajemen perpustakaan untuk mengelola katalog buku, sirkulasi peminjaman, perpanjangan tenggat, perhitungan denda keterlambatan sebesar Rp 2.000 per hari, booking online, serta ekspor laporan sirkulasi dalam format CSV. Backend dibangun dengan FastAPI, SQLModel, dan NeonDB PostgreSQL, sedangkan frontend dibangun dengan React, TypeScript, Tailwind CSS v4, dan beUI.
