@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
-import { Drawer } from '@/components/motion/drawer'
+import { Button as MotionButton } from '@/components/motion/button/base'
+import {
+  CenterMorphModal,
+  CenterMorphModalContent,
+} from '@/components/motion/center-morph-modal'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/motion/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -743,134 +747,139 @@ export function AdminDashboardPage() {
         </Tabs>
       </section>
 
-      {/* Add / Edit Book Drawer (beUI) */}
-      <Drawer
+      {/* Add / Edit Book Modal (beUI CenterMorphModal) */}
+      <CenterMorphModal
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        side="right"
-        ariaLabel={editingBook ? 'Edit Buku' : 'Tambah Buku'}
-        className="w-full max-w-md overflow-y-auto bg-white p-6 text-[#111827]"
+        labels={{ close: 'Tutup' }}
       >
-        <h2 className="mb-4 text-lg font-bold">
-          {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
-        </h2>
+        <CenterMorphModalContent
+          ariaLabel={editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+          className="max-w-md rounded-xl border-[#E2E8F0] bg-white p-6 text-[#111827]"
+        >
+          <h2 className="mb-4 text-lg font-bold">
+            {editingBook ? 'Edit data buku' : 'Tambah buku baru'}
+          </h2>
 
-        <form onSubmit={handleSaveBook} className="space-y-3">
-          <div>
-            <label className="text-xs font-medium">ISBN</label>
-            <Input
-              required
-              value={bookForm.isbn}
-              onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium">Judul buku</label>
-            <Input
-              required
-              value={bookForm.judul}
-              onChange={(e) => setBookForm({ ...bookForm, judul: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium">Penulis</label>
-            <Input
-              required
-              value={bookForm.penulis}
-              onChange={(e) => setBookForm({ ...bookForm, penulis: e.target.value })}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+          <form onSubmit={handleSaveBook} className="space-y-3">
             <div>
-              <label className="text-xs font-medium">Penerbit</label>
+              <label className="text-xs font-medium">ISBN</label>
               <Input
                 required
-                value={bookForm.penerbit}
-                onChange={(e) => setBookForm({ ...bookForm, penerbit: e.target.value })}
+                value={bookForm.isbn}
+                onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
               />
             </div>
             <div>
-              <label className="text-xs font-medium">Tahun terbit</label>
-              <Input
-                type="number"
-                required
-                value={bookForm.tahun_terbit}
-                onChange={(e) =>
-                  setBookForm({ ...bookForm, tahun_terbit: Number(e.target.value) })
-                }
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-medium">Lokasi rak</label>
+              <label className="text-xs font-medium">Judul buku</label>
               <Input
                 required
-                value={bookForm.lokasi_rak}
-                onChange={(e) => setBookForm({ ...bookForm, lokasi_rak: e.target.value })}
+                value={bookForm.judul}
+                onChange={(e) => setBookForm({ ...bookForm, judul: e.target.value })}
               />
             </div>
             <div>
-              <label className="text-xs font-medium">Kategori</label>
-              <select
-                value={bookForm.category_id}
-                onChange={(e) =>
-                  setBookForm({ ...bookForm, category_id: Number(e.target.value) })
-                }
-                className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
+              <label className="text-xs font-medium">Penulis</label>
+              <Input
+                required
+                value={bookForm.penulis}
+                onChange={(e) => setBookForm({ ...bookForm, penulis: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium">Penerbit</label>
+                <Input
+                  required
+                  value={bookForm.penerbit}
+                  onChange={(e) => setBookForm({ ...bookForm, penerbit: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Tahun terbit</label>
+                <Input
+                  type="number"
+                  required
+                  value={bookForm.tahun_terbit}
+                  onChange={(e) =>
+                    setBookForm({ ...bookForm, tahun_terbit: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium">Lokasi rak</label>
+                <Input
+                  required
+                  value={bookForm.lokasi_rak}
+                  onChange={(e) => setBookForm({ ...bookForm, lokasi_rak: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Kategori</label>
+                <select
+                  value={bookForm.category_id}
+                  onChange={(e) =>
+                    setBookForm({ ...bookForm, category_id: Number(e.target.value) })
+                  }
+                  className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-xs"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nama_kategori}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium">Stok total</label>
+                <Input
+                  type="number"
+                  min={0}
+                  required
+                  value={bookForm.stok_total}
+                  onChange={(e) =>
+                    setBookForm({ ...bookForm, stok_total: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium">Stok tersedia</label>
+                <Input
+                  type="number"
+                  min={0}
+                  required
+                  value={bookForm.stok_tersedia}
+                  onChange={(e) =>
+                    setBookForm({ ...bookForm, stok_tersedia: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-4">
+              <MotionButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDrawerOpen(false)}
               >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nama_kategori}
-                  </option>
-                ))}
-              </select>
+                Batal
+              </MotionButton>
+              <MotionButton
+                type="submit"
+                size="sm"
+                className="bg-[#1E439C] text-white hover:bg-[#17357D]"
+              >
+                Simpan buku
+              </MotionButton>
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-medium">Stok total</label>
-              <Input
-                type="number"
-                min={0}
-                required
-                value={bookForm.stok_total}
-                onChange={(e) =>
-                  setBookForm({ ...bookForm, stok_total: Number(e.target.value) })
-                }
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium">Stok tersedia</label>
-              <Input
-                type="number"
-                min={0}
-                required
-                value={bookForm.stok_tersedia}
-                onChange={(e) =>
-                  setBookForm({ ...bookForm, stok_tersedia: Number(e.target.value) })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-4">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="rounded-full border border-[#E2E8F0] px-4 py-2 text-xs font-medium text-[#111827] hover:bg-[#F4F6FA]"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="rounded-full bg-[#1E439C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#17357D]"
-            >
-              Simpan buku
-            </button>
-          </div>
-        </form>
-      </Drawer>
+          </form>
+        </CenterMorphModalContent>
+      </CenterMorphModal>
     </AppShell>
   )
 }

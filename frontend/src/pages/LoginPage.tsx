@@ -34,6 +34,7 @@ export function LoginPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal masuk.'
       setError(msg)
+      notify('Gagal masuk', msg, 'error')
     } finally {
       setSubmitting(false)
     }

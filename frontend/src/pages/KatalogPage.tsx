@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/AppShell'
+import { Bookshelf, type BookshelfBook } from '@/components/motion/bookshelf'
+import { Button as MotionButton } from '@/components/motion/button/base'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
 import { api } from '@/lib/api'
 import { getShortBookTitle } from '@/lib/bookUtils'
-import { cn } from '@/lib/utils'
 import type { Book, Category } from '@/types'
 
 export function KatalogPage() {
@@ -17,6 +18,7 @@ export function KatalogPage() {
   const [books, setBooks] = useState<Book[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [activeSpineId, setActiveSpineId] = useState<string | null>(null)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
   const [loading, setLoading] = useState(true)
   const [bookingLoading, setBookingLoading] = useState(false)
@@ -54,6 +56,14 @@ export function KatalogPage() {
   const availableExemplars = books.reduce((sum, b) => sum + b.stok_tersedia, 0)
   const borrowedExemplars = totalExemplars - availableExemplars
 
+  const handleSpineChange = (spineId: string | null) => {
+    setActiveSpineId(spineId)
+    if (!spineId) return
+    const bookId = Number(spineId.split('-')[0])
+    const found = books.find((b) => b.id === bookId)
+    if (found) setSelectedBook(found)
+  }
+
   const handleBooking = async (book: Book) => {
     if (user?.role === 'admin') {
       navigate('/admin')
@@ -78,9 +88,39 @@ export function KatalogPage() {
     }
   }
 
+  const buildShelfBooks = (shelfBooks: Book[]): BookshelfBook[] => {
+    const items: BookshelfBook[] = []
+    shelfBooks.forEach((book, bIdx) => {
+      const shortTitle = getShortBookTitle(book.judul)
+      const spineColor = bIdx % 2 === 0 ? '#2855C0' : '#1E439C'
+      const borrowedCount = Math.max(0, book.stok_total - book.stok_tersedia)
+
+      for (let i = 0; i < book.stok_tersedia; i++) {
+        items.push({
+          id: `${book.id}-a-${i}`,
+          title: shortTitle,
+          author: book.penulis,
+          color: spineColor,
+          textColor: '#FFFFFF',
+          thickness: 28,
+        })
+      }
+      for (let i = 0; i < borrowedCount; i++) {
+        items.push({
+          id: `${book.id}-b-${i}`,
+          title: 'Dipinjam',
+          author: book.penulis,
+          color: '#E8EEFB',
+          textColor: '#64748B',
+          thickness: 28,
+        })
+      }
+    })
+    return items
+  }
+
   return (
     <AppShell>
-      {/* Header + Search */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-[#111827]">Rak buku</h1>
 
@@ -96,7 +136,6 @@ export function KatalogPage() {
         </div>
       </div>
 
-      {/* 4 Solid Cobalt KPI Cards */}
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl bg-[#1E439C] px-5 py-4 text-white">
           <div className="text-2xl font-bold">{books.length}</div>
@@ -116,7 +155,6 @@ export function KatalogPage() {
         </div>
       </div>
 
-      {/* Visual Interactive Bookshelf Grid + Right Detail Inspector */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="grid gap-5 sm:grid-cols-2 lg:col-span-2">
           {loading ? (
@@ -125,66 +163,32 @@ export function KatalogPage() {
             ))
           ) : (
             categories.map((cat) => {
-              const shelfBooks = filteredBooks.filter((b) => b.category_id === cat.id)
+              const shelfItems = buildShelfBooks(
+                filteredBooks.filter((b) => b.category_id === cat.id),
+              )
               return (
                 <section
                   key={cat.id}
-                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5"
+                  className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-5"
                 >
-                  <h2 className="mb-4 text-sm font-bold text-[#111827]">{cat.nama_kategori}</h2>
+                  <h2 className="mb-3 text-sm font-bold text-[#111827]">{cat.nama_kategori}</h2>
 
-                  {shelfBooks.length === 0 ? (
-                    <div className="flex h-32 items-center justify-center border-b-[6px] border-[#1E439C] text-xs text-[#64748B]">
+                  {shelfItems.length === 0 ? (
+                    <div className="flex h-36 items-center justify-center border-b-[6px] border-[#1E439C] text-xs text-[#64748B]">
                       Tidak ada judul cocok
                     </div>
                   ) : (
-                    <div className="flex items-end gap-1 overflow-x-auto border-b-[6px] border-[#1E439C] pb-0 pt-2">
-                      {shelfBooks.map((book, bIdx) => {
-                        const shortTitle = getShortBookTitle(book.judul)
-                        const isSelected = selectedBook?.id === book.id
-                        const borrowedCount = Math.max(0, book.stok_total - book.stok_tersedia)
-                        const availableCount = book.stok_tersedia
-                        const spineTint = bIdx % 2 === 0 ? 'bg-[#2855C0]' : 'bg-[#183882]'
-
-                        return (
-                          <div
-                            key={book.id}
-                            className={cn(
-                              'flex shrink-0 items-end gap-1 rounded-t-md px-0.5 pt-1',
-                              isSelected && 'bg-[#DCE5F9]/70 ring-1 ring-[#8EA8E5]',
-                            )}
-                          >
-                            {Array.from({ length: availableCount }).map((_, idx) => (
-                              <button
-                                key={`avail-${idx}`}
-                                type="button"
-                                title={`${book.judul} (Tersedia)`}
-                                onClick={() => setSelectedBook(book)}
-                                className={cn(
-                                  'flex h-32 w-7 items-center justify-center rounded-t-sm px-1 text-[10px] font-medium text-white transition-opacity hover:opacity-90',
-                                  spineTint,
-                                )}
-                              >
-                                <span className="truncate [writing-mode:vertical-rl]">
-                                  {shortTitle}
-                                </span>
-                              </button>
-                            ))}
-
-                            {Array.from({ length: borrowedCount }).map((_, idx) => (
-                              <button
-                                key={`borrowed-${idx}`}
-                                type="button"
-                                title={`${book.judul} (Sedang dipinjam)`}
-                                onClick={() => setSelectedBook(book)}
-                                className="flex h-32 w-7 items-center justify-center rounded-t-sm border border-dashed border-[#94A3B8] bg-white px-1 text-[10px] font-medium text-[#64748B] hover:border-[#1E439C]"
-                              >
-                                <span className="[writing-mode:vertical-rl]">Dipinjam</span>
-                              </button>
-                            ))}
-                          </div>
-                        )
-                      })}
+                    <div className="border-b-[6px] border-[#1E439C]">
+                      <Bookshelf
+                        books={shelfItems}
+                        value={activeSpineId}
+                        onValueChange={handleSpineChange}
+                        height={138}
+                        gap={4}
+                        openGap={14}
+                        tilt={false}
+                        labels={{ label: cat.nama_kategori }}
+                      />
                     </div>
                   )}
                 </section>
@@ -193,7 +197,6 @@ export function KatalogPage() {
           )}
         </div>
 
-        {/* Right Detail Inspector */}
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
             {selectedBook ? (
@@ -221,13 +224,14 @@ export function KatalogPage() {
                   </p>
                 </div>
 
-                <button
+                <MotionButton
                   type="button"
+                  size="sm"
                   disabled={
                     bookingLoading || (user?.role === 'member' && selectedBook.stok_tersedia <= 0)
                   }
                   onClick={() => handleBooking(selectedBook)}
-                  className="mt-5 w-full rounded-full bg-[#2554C7] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E439C] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-5 w-full bg-[#2554C7] text-xs font-semibold text-white hover:bg-[#1E439C] disabled:opacity-50"
                 >
                   {user?.role === 'admin'
                     ? 'Pinjamkan di meja pustakawan'
@@ -236,7 +240,7 @@ export function KatalogPage() {
                       : selectedBook.stok_tersedia > 0
                         ? 'Booking buku ini'
                         : 'Stok habis'}
-                </button>
+                </MotionButton>
               </>
             ) : (
               <p className="py-12 text-center text-xs text-[#64748B]">
@@ -247,7 +251,6 @@ export function KatalogPage() {
         </aside>
       </div>
 
-      {/* Bottom Table: Semua judul */}
       <section className="mt-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
         <h2 className="mb-4 text-sm font-bold text-[#111827]">Semua judul</h2>
 

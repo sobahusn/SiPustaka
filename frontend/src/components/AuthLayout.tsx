@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { Link } from 'react-router-dom'
+import { EASE_OUT } from '@/lib/ease'
 import { cn } from '@/lib/utils'
 
 const AUTH_SHELF_BARS = [
@@ -26,6 +28,8 @@ interface AuthLayoutProps {
 }
 
 export function AuthLayout({ heading, subtitle, children }: AuthLayoutProps) {
+  const reduce = useReducedMotion() ?? false
+
   return (
     <div className="min-h-screen bg-[#F4F6FA] text-[#111827] lg:grid lg:grid-cols-12">
       {/* Mobile top bar */}
@@ -73,9 +77,14 @@ export function AuthLayout({ heading, subtitle, children }: AuthLayoutProps) {
 
       {/* Right Flat Form Canvas */}
       <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-4 py-10 sm:px-6 lg:col-span-7 lg:min-h-screen">
-        <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8">
+        <motion.div
+          initial={reduce ? { opacity: 1 } : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={reduce ? { duration: 0 } : { duration: 0.18, ease: EASE_OUT }}
+          className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8"
+        >
           {children}
-        </div>
+        </motion.div>
       </main>
     </div>
   )

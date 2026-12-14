@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { MapPin, Search, X } from 'lucide-react'
+import { MapPin, Search } from 'lucide-react'
+import { motion, useReducedMotion } from 'motion/react'
 import { Link, useNavigate } from 'react-router-dom'
-import { MorphingModal } from '@/components/motion/morphing-modal'
+import { Button as MotionButton } from '@/components/motion/button/base'
+import {
+  CenterMorphModal,
+  CenterMorphModalContent,
+} from '@/components/motion/center-morph-modal'
+import { Pagination } from '@/components/motion/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { api } from '@/lib/api'
 import { getBookCoverTint, getShortBookTitle } from '@/lib/bookUtils'
+import { EASE_OUT } from '@/lib/ease'
 import { cn } from '@/lib/utils'
 import type { Book, Category, PublicStats } from '@/types'
+
+const PAGE_SIZE = 8
 
 const SHELF_SILHOUETTE_BARS = [
   { h: 52, c: 'bg-[#5B7ED0]' },
@@ -38,12 +47,14 @@ const SHELF_SILHOUETTE_BARS = [
 export function HomePage() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const reduce = useReducedMotion() ?? false
 
   const [books, setBooks] = useState<Book[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [stats, setStats] = useState<PublicStats | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<number | 'all'>('all')
+  const [page, setPage] = useState(1)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -74,6 +85,22 @@ export function HomePage() {
       .sort((a, b) => b.tahun_terbit - a.tahun_terbit)
   }, [books, activeCategory, searchQuery])
 
+  const totalPages = Math.max(1, Math.ceil(filteredBooks.length / PAGE_SIZE))
+  const paginatedBooks = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE
+    return filteredBooks.slice(start, start + PAGE_SIZE)
+  }, [filteredBooks, page])
+
+  const handleCategoryChange = (next: number | 'all') => {
+    setActiveCategory(next)
+    setPage(1)
+  }
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value)
+    setPage(1)
+  }
+
   const handleBorrowAction = () => {
     if (!user) {
       navigate('/login?redirect=/katalog')
@@ -82,9 +109,13 @@ export function HomePage() {
     navigate('/katalog')
   }
 
+  const categoryTabs: { id: number | 'all'; label: string }[] = [
+    { id: 'all', label: 'Semua' },
+    ...categories.map((c) => ({ id: c.id, label: c.nama_kategori })),
+  ]
+
   return (
     <div className="min-h-screen bg-[#F4F6FA] text-[#111827]">
-      {/* Cobalt Top Bar & Hero Header */}
       <header className="bg-[#1E439C] text-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="text-lg font-bold tracking-tight text-white">
@@ -92,10 +123,16 @@ export function HomePage() {
           </Link>
 
           <nav className="flex items-center gap-5 text-sm">
-            <a href="#katalog" className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline">
+            <a
+              href="#katalog"
+              className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
+            >
               Katalog
             </a>
-            <a href="#panduan" className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline">
+            <a
+              href="#panduan"
+              className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
+            >
               Panduan pinjam
             </a>
             {user ? (
@@ -126,44 +163,42 @@ export function HomePage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Cari judul, penulis, ISBN, atau kategori"
               className="h-12 w-full rounded-full bg-white pl-12 pr-5 text-sm text-[#111827] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#8EA8E5]"
             />
           </div>
 
+          {/* Spring-gliding shared pill category filter */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveCategory('all')}
-              className={cn(
-                'rounded-full border px-4 py-1.5 text-xs font-medium transition-colors',
-                activeCategory === 'all'
-                  ? 'border-white bg-white text-[#1E439C]'
-                  : 'border-[#8EA8E5]/60 text-[#DCE5F9] hover:border-white hover:text-white',
-              )}
-            >
-              Semua
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setActiveCategory(cat.id)}
-                className={cn(
-                  'rounded-full border px-4 py-1.5 text-xs font-medium transition-colors',
-                  activeCategory === cat.id
-                    ? 'border-white bg-white text-[#1E439C]'
-                    : 'border-[#8EA8E5]/60 text-[#DCE5F9] hover:border-white hover:text-white',
-                )}
-              >
-                {cat.nama_kategori}
-              </button>
-            ))}
+            {categoryTabs.map((tab) => {
+              const active = activeCategory === tab.id
+              return (
+                <button
+                  key={String(tab.id)}
+                  type="button"
+                  onClick={() => handleCategoryChange(tab.id)}
+                  className={cn(
+                    'relative rounded-full border px-4 py-1.5 text-xs font-medium transition-colors',
+                    active
+                      ? 'border-white text-[#1E439C]'
+                      : 'border-[#8EA8E5]/60 text-[#DCE5F9] hover:border-white hover:text-white',
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="opac-category-pill"
+                      transition={reduce ? { duration: 0 } : { duration: 0.2, ease: EASE_OUT }}
+                      className="absolute inset-0 rounded-full bg-white"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        {/* Flat geometric vertical-bar bookshelf silhouette */}
         <div className="mx-auto max-w-4xl px-4">
           <div className="flex h-20 items-end justify-center gap-1.5 border-b-[6px] border-[#8EA8E5]/60 px-2">
             {SHELF_SILHOUETTE_BARS.map((bar, idx) => (
@@ -177,7 +212,6 @@ export function HomePage() {
         </div>
       </header>
 
-      {/* Live Library Stats Strip */}
       <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
         <div className="grid grid-cols-2 gap-4 border-b border-dashed border-[#CBD5E1] pb-6 sm:grid-cols-4">
           <div className="flex items-baseline gap-2">
@@ -207,7 +241,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Catalog Grid */}
       <section id="katalog" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <h2 className="mb-6 text-xl font-bold tracking-tight text-[#111827]">
           Koleksi, terbitan terbaru dulu
@@ -219,7 +252,7 @@ export function HomePage() {
               <div key={i} className="h-80 rounded-xl border border-[#E2E8F0] bg-white p-4" />
             ))}
           </div>
-        ) : filteredBooks.length === 0 ? (
+        ) : paginatedBooks.length === 0 ? (
           <div className="rounded-xl border border-[#E2E8F0] bg-white px-6 py-12 text-center">
             <p className="text-sm font-medium text-[#111827]">Buku tidak ditemukan</p>
             <p className="mt-1 text-xs text-[#64748B]">
@@ -228,7 +261,7 @@ export function HomePage() {
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredBooks.map((book, idx) => {
+            {paginatedBooks.map((book, idx) => {
               const available = book.stok_tersedia > 0
               return (
                 <article
@@ -276,22 +309,28 @@ export function HomePage() {
                         : 'Dipinjam / Habis'}
                     </span>
 
-                    <button
+                    <MotionButton
                       type="button"
+                      size="sm"
                       onClick={handleBorrowAction}
-                      className="w-full rounded-full bg-[#1E439C] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#17357D]"
+                      className="w-full bg-[#1E439C] text-xs font-semibold text-white hover:bg-[#17357D]"
                     >
                       Pinjam
-                    </button>
+                    </MotionButton>
                   </div>
                 </article>
               )
             })}
           </div>
         )}
+
+        {totalPages > 1 && (
+          <div className="mt-8 flex justify-center">
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+          </div>
+        )}
       </section>
 
-      {/* Cobalt Footer */}
       <footer id="panduan" className="mt-8 bg-[#1E439C] py-10 text-white">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:grid-cols-2 sm:px-6">
           <div>
@@ -312,78 +351,78 @@ export function HomePage() {
         </div>
       </footer>
 
-      {/* Book Detail Morphing Modal (beUI) */}
-      <MorphingModal
-        viewId={selectedBook ? 'opac-book-detail' : null}
-        onClose={() => setSelectedBook(null)}
-        placement="center"
-        className="w-full max-w-lg rounded-xl border border-[#E2E8F0] bg-white p-6 text-[#111827]"
+      {/* Center-unfolding book detail modal (beUI) */}
+      <CenterMorphModal
+        open={selectedBook !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedBook(null)
+        }}
+        labels={{ close: 'Tutup' }}
       >
-        {selectedBook && (
-          <div data-view="opac-book-detail" className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+        <CenterMorphModalContent
+          ariaLabel={selectedBook ? `Detail buku ${selectedBook.judul}` : 'Detail buku'}
+          className="max-w-lg rounded-xl border-[#E2E8F0] bg-white p-6 text-[#111827]"
+        >
+          {selectedBook && (
+            <div className="space-y-4">
+              <div className="pr-8">
                 <span className="inline-block rounded-full bg-[#E8EEFB] px-3 py-0.5 text-xs font-medium text-[#1E439C]">
                   {selectedBook.category_name || 'Koleksi'}
                 </span>
                 <h3 className="mt-2 text-lg font-bold leading-snug">{selectedBook.judul}</h3>
                 <p className="text-sm text-[#64748B]">{selectedBook.penulis}</p>
               </div>
-              <button
-                type="button"
-                aria-label="Tutup"
-                onClick={() => setSelectedBook(null)}
-                className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F4F6FA]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3 text-xs">
-              <div>
-                <span className="text-[#64748B]">ISBN</span>
-                <p className="mt-0.5 font-mono font-semibold text-[#111827]">{selectedBook.isbn}</p>
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3 text-xs">
+                <div>
+                  <span className="text-[#64748B]">ISBN</span>
+                  <p className="mt-0.5 font-mono font-semibold text-[#111827]">
+                    {selectedBook.isbn}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#64748B]">Lokasi Rak</span>
+                  <p className="mt-0.5 flex items-center gap-1 font-semibold text-[#111827]">
+                    <MapPin className="h-3.5 w-3.5 text-[#1E439C]" />
+                    {selectedBook.lokasi_rak}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#64748B]">Penerbit & Tahun</span>
+                  <p className="mt-0.5 font-semibold text-[#111827]">
+                    {selectedBook.penerbit} ({selectedBook.tahun_terbit})
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#64748B]">Ketersediaan</span>
+                  <p className="mt-0.5 font-semibold text-[#111827]">
+                    {selectedBook.stok_tersedia} dari {selectedBook.stok_total} eksemplar
+                  </p>
+                </div>
               </div>
-              <div>
-                <span className="text-[#64748B]">Lokasi Rak</span>
-                <p className="mt-0.5 flex items-center gap-1 font-semibold text-[#111827]">
-                  <MapPin className="h-3.5 w-3.5 text-[#1E439C]" />
-                  {selectedBook.lokasi_rak}
-                </p>
-              </div>
-              <div>
-                <span className="text-[#64748B]">Penerbit & Tahun</span>
-                <p className="mt-0.5 font-semibold text-[#111827]">
-                  {selectedBook.penerbit} ({selectedBook.tahun_terbit})
-                </p>
-              </div>
-              <div>
-                <span className="text-[#64748B]">Ketersediaan</span>
-                <p className="mt-0.5 font-semibold text-[#111827]">
-                  {selectedBook.stok_tersedia} dari {selectedBook.stok_total} eksemplar
-                </p>
-              </div>
-            </div>
 
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setSelectedBook(null)}
-                className="rounded-full border border-[#E2E8F0] px-4 py-2 text-xs font-medium text-[#111827] hover:bg-[#F4F6FA]"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                onClick={handleBorrowAction}
-                className="rounded-full bg-[#1E439C] px-5 py-2 text-xs font-semibold text-white hover:bg-[#17357D]"
-              >
-                {user ? 'Buka Rak Buku' : 'Login untuk Pinjam'}
-              </button>
+              <div className="flex justify-end gap-2 pt-1">
+                <MotionButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedBook(null)}
+                >
+                  Tutup
+                </MotionButton>
+                <MotionButton
+                  type="button"
+                  size="sm"
+                  onClick={handleBorrowAction}
+                  className="bg-[#1E439C] text-white hover:bg-[#17357D]"
+                >
+                  {user ? 'Buka Rak Buku' : 'Login untuk Pinjam'}
+                </MotionButton>
+              </div>
             </div>
-          </div>
-        )}
-      </MorphingModal>
+          )}
+        </CenterMorphModalContent>
+      </CenterMorphModal>
     </div>
   )
 }
