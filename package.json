@@ -1,0 +1,15 @@
+{
+  "name": "sipustaka-monorepo",
+  "private": true,
+  "scripts": {
+    "install:all": "bun install && cd backend && uv sync && cd ../frontend && bun install",
+    "dev:backend": "cd backend && uv run uvicorn app.main:app --reload --port 8000",
+    "dev:frontend": "cd frontend && bun run dev -- --port 5173",
+    "dev": "concurrently -n \"API,WEB\" -c \"cyan,magenta\" \"bun run dev:backend\" \"bun run dev:frontend\"",
+    "seed": "cd backend && uv run python seed.py",
+    "build": "cd frontend && bun run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
