@@ -131,6 +131,24 @@ class PaginatedBooksResponse(BaseModel):
     limit: int
 
 
+class BookStockDelta(BaseModel):
+    id: int
+    stok_tersedia: int
+    stok_total: int
+
+
+class BookMutationResponse(BaseModel):
+    book: BookResponse
+
+
+class BookDeleteResponse(BaseModel):
+    deleted_id: int
+
+
+class UserMutationResponse(BaseModel):
+    user: UserResponse
+
+
 # ---------------------------------------------------------------------------
 # Loan Schemas
 # ---------------------------------------------------------------------------
@@ -161,6 +179,16 @@ class LoanResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class LoanMutationResponse(BaseModel):
+    loan: LoanResponse
+
+
+class LoanStockMutationResponse(BaseModel):
+    loan: LoanResponse
+    book_stock: BookStockDelta
+    reservation_id: Optional[int] = None
+
+
 # ---------------------------------------------------------------------------
 # Reservation Schemas
 # ---------------------------------------------------------------------------
@@ -181,6 +209,10 @@ class ReservationResponse(BaseModel):
     book_stok_tersedia: Optional[int] = None
 
     model_config = {"from_attributes": True}
+
+
+class ReservationMutationResponse(BaseModel):
+    reservation: ReservationResponse
 
 
 # ---------------------------------------------------------------------------

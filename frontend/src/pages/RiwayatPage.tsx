@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
 import { RefreshCw, XCircle } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/context/ToastContext'
+import { useCachedQuery } from '@/hooks/useCachedQuery'
 import { api } from '@/lib/api'
 import { formatRupiah } from '@/lib/bookUtils'
+import { DEFAULT_TTL_MS, upsertLoanInCache, upsertReservationInCache } from '@/lib/cache'
 import type { Loan, Reservation } from '@/types'
 
 function getDueCountdown(dueDateStr: string, status: string): string {
@@ -21,32 +22,26 @@ function getDueCountdown(dueDateStr: string, status: string): string {
 
 export function RiwayatPage() {
   const { notify } = useToast()
-  const [loans, setLoans] = useState<Loan[]>([])
-  const [reservations, setReservations] = useState<Reservation[]>([])
-  const [loading, setLoading] = useState(true)
 
-  const fetchData = async () => {
-    setLoading(true)
-    try {
-      const [loanData, resData] = await Promise.all([api.loans.list(), api.reservations.list()])
-      setLoans(loanData)
-      setReservations(resData)
-    } catch (err) {
-      notify('Gagal memuat riwayat', err instanceof Error ? err.message : undefined, 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const { data: loansData, loading } = useCachedQuery<Loan[]>(
+    'loans:all',
+    () => api.loans.list(),
+    DEFAULT_TTL_MS,
+  )
+  const { data: reservationsData } = useCachedQuery<Reservation[]>(
+    'reservations:all',
+    () => api.reservations.list(),
+    DEFAULT_TTL_MS,
+  )
 
-  useEffect(() => {
-    fetchData()
-  }, [])
+  const loans = loansData ?? []
+  const reservations = reservationsData ?? []
 
   const handleExtend = async (loanId: number) => {
     try {
-      await api.loans.extend(loanId)
+      const res = await api.loans.extend(loanId)
+      upsertLoanInCache(res.loan)
       notify('Perpanjangan berhasil', 'Jatuh tempo diperpanjang +7 hari.', 'success')
-      fetchData()
     } catch (err) {
       notify('Gagal memperpanjang', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -54,9 +49,9 @@ export function RiwayatPage() {
 
   const handleCancelReservation = async (resId: number) => {
     try {
-      await api.reservations.cancel(resId)
+      const res = await api.reservations.cancel(resId)
+      upsertReservationInCache(res.reservation)
       notify('Booking dibatalkan', 'Reservasi buku berhasil dibatalkan.', 'info')
-      fetchData()
     } catch (err) {
       notify('Gagal membatalkan', err instanceof Error ? err.message : undefined, 'error')
     }

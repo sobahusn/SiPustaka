@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session, select
 
+from app.cache import apply_cache_headers, get_cached, invalidate_prefix, set_cached
 from app.database import get_session
 from app.models import Book, Category, User
 from app.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
@@ -10,9 +11,21 @@ router = APIRouter(prefix="/categories", tags=["Categories"])
 
 
 @router.get("", response_model=list[CategoryResponse])
-def list_categories(session: Session = Depends(get_session)) -> list[Category]:
-    """List all book categories."""
-    return list(session.exec(select(Category).order_by(Category.nama_kategori)).all())
+def list_categories(
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+) -> list[CategoryResponse] | Response:
+    """List all book categories with ETag and Cache-Control support."""
+    cached = get_cached("categories:all")
+    if cached is None:
+        rows = session.exec(select(Category).order_by(Category.nama_kategori)).all()
+        cached = [CategoryResponse.model_validate(c).model_dump() for c in rows]
+        set_cached("categories:all", cached, ttl_seconds=300)
+
+    if apply_cache_headers(request, response, cached):
+        return Response(status_code=304, headers=dict(response.headers))
+    return [CategoryResponse(**item) for item in cached]
 
 
 @router.post("", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)
@@ -35,6 +48,7 @@ def create_category(
     session.add(category)
     session.commit()
     session.refresh(category)
+    invalidate_prefix("categories:")
     return category
 
 
@@ -57,6 +71,7 @@ def update_category(
     session.add(category)
     session.commit()
     session.refresh(category)
+    invalidate_prefix("categories:")
     return category
 
 
@@ -80,3 +95,4 @@ def delete_category(
 
     session.delete(category)
     session.commit()
+    invalidate_prefix("categories:")

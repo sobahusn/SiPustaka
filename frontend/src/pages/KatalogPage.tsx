@@ -6,39 +6,47 @@ import { Bookshelf, type BookshelfBook } from '@/components/motion/bookshelf'
 import { Button as MotionButton } from '@/components/motion/button/base'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
+import { useCachedQuery } from '@/hooks/useCachedQuery'
 import { api } from '@/lib/api'
 import { getShortBookTitle } from '@/lib/bookUtils'
-import type { Book, Category } from '@/types'
+import { CATEGORIES_TTL_MS, DEFAULT_TTL_MS, upsertReservationInCache } from '@/lib/cache'
+import type { Book, Category, PaginatedBooks } from '@/types'
 
 export function KatalogPage() {
   const { user } = useAuth()
   const { notify } = useToast()
   const navigate = useNavigate()
 
-  const [books, setBooks] = useState<Book[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
+  const { data: booksPage, loading } = useCachedQuery<PaginatedBooks>(
+    'books:all',
+    () => api.books.list({ limit: 100 }),
+    DEFAULT_TTL_MS,
+  )
+  const { data: categoriesData } = useCachedQuery<Category[]>(
+    'categories:all',
+    () => api.categories.list(),
+    CATEGORIES_TTL_MS,
+  )
+
+  const books = booksPage?.items ?? []
+  const categories = categoriesData ?? []
+
   const [searchQuery, setSearchQuery] = useState('')
   const [activeSpineId, setActiveSpineId] = useState<string | null>(null)
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [selectedBookId, setSelectedBookId] = useState<number | null>(null)
   const [bookingLoading, setBookingLoading] = useState(false)
 
   useEffect(() => {
-    Promise.all([api.books.list({ limit: 100 }), api.categories.list()])
-      .then(([booksRes, catsRes]) => {
-        setBooks(booksRes.items)
-        setCategories(catsRes)
-        if (booksRes.items.length > 0) {
-          const defaultSelection =
-            booksRes.items.find((b) => b.stok_tersedia < b.stok_total) || booksRes.items[0]
-          setSelectedBook(defaultSelection)
-        }
-      })
-      .catch((err) => {
-        notify('Gagal memuat rak buku', err instanceof Error ? err.message : undefined, 'error')
-      })
-      .finally(() => setLoading(false))
-  }, [])
+    if (selectedBookId === null && books.length > 0) {
+      const defaultSelection = books.find((b) => b.stok_tersedia < b.stok_total) || books[0]
+      setSelectedBookId(defaultSelection.id)
+    }
+  }, [books, selectedBookId])
+
+  const selectedBook = useMemo(
+    () => books.find((b) => b.id === selectedBookId) ?? null,
+    [books, selectedBookId],
+  )
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -60,8 +68,7 @@ export function KatalogPage() {
     setActiveSpineId(spineId)
     if (!spineId) return
     const bookId = Number(spineId.split('-')[0])
-    const found = books.find((b) => b.id === bookId)
-    if (found) setSelectedBook(found)
+    if (!Number.isNaN(bookId)) setSelectedBookId(bookId)
   }
 
   const handleBooking = async (book: Book) => {
@@ -71,7 +78,8 @@ export function KatalogPage() {
     }
     setBookingLoading(true)
     try {
-      await api.reservations.create(book.id)
+      const res = await api.reservations.create(book.id)
+      upsertReservationInCache(res.reservation)
       notify(
         'Booking berhasil',
         `Buku "${getShortBookTitle(book.judul)}" siap diproses di meja pustakawan.`,
@@ -262,7 +270,7 @@ export function KatalogPage() {
               <button
                 key={book.id}
                 type="button"
-                onClick={() => setSelectedBook(book)}
+                onClick={() => setSelectedBookId(book.id)}
                 className="grid w-full grid-cols-12 items-center gap-3 py-3 text-left text-xs transition-colors hover:bg-[#F4F6FA]"
               >
                 <span className="col-span-5 truncate font-semibold text-[#111827] sm:col-span-4">

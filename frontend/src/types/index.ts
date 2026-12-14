@@ -46,6 +46,38 @@ export interface PaginatedBooks {
   limit: number
 }
 
+export interface BookStockDelta {
+  id: number
+  stok_tersedia: number
+  stok_total: number
+}
+
+export interface BookMutationResponse {
+  book: Book
+}
+
+export interface BookDeleteResponse {
+  deleted_id: number
+}
+
+export interface LoanMutationResponse {
+  loan: Loan
+}
+
+export interface LoanStockMutationResponse {
+  loan: Loan
+  book_stock: BookStockDelta
+  reservation_id?: number | null
+}
+
+export interface ReservationMutationResponse {
+  reservation: Reservation
+}
+
+export interface UserMutationResponse {
+  user: User
+}
+
 export interface Loan {
   id: number
   kode_transaksi: string

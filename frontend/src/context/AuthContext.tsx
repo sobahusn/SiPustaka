@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, clearAuthStorage, getStoredToken, getStoredUser, setAuthStorage } from '@/lib/api'
+import { clearAllClientCache } from '@/lib/cache'
 import type { User } from '@/types'
 
 interface AuthContextValue {
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = async (email: string, password: string): Promise<User> => {
+    clearAllClientCache()
     const res = await api.auth.login(email, password)
     setAuthStorage(res.access_token, res.user)
     setUser(res.user)
@@ -44,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     clearAuthStorage()
+    clearAllClientCache()
     setUser(null)
   }
 

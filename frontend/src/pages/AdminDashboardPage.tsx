@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Download, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Button as MotionButton } from '@/components/motion/button/base'
@@ -11,10 +11,23 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/context/ToastContext'
+import { useCachedQuery } from '@/hooks/useCachedQuery'
 import { api } from '@/lib/api'
 import { formatRupiah, getShortBookTitle } from '@/lib/bookUtils'
+import {
+  applyLoanCreatedPatch,
+  applyLoanReturnedPatch,
+  CATEGORIES_TTL_MS,
+  DEFAULT_TTL_MS,
+  removeBookInCache,
+  upsertBookInCache,
+  upsertCategoryInCache,
+  upsertLoanInCache,
+  upsertReservationInCache,
+  upsertUserInCache,
+} from '@/lib/cache'
 import { cn } from '@/lib/utils'
-import type { Book, Category, Loan, ReportSummary, Reservation, User } from '@/types'
+import type { Book, Category, Loan, PaginatedBooks, ReportSummary, Reservation, User } from '@/types'
 
 interface BookFormState {
   isbn: string
@@ -66,12 +79,43 @@ export function AdminDashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [manageTab, setManageTab] = useState('booking')
-  const [summary, setSummary] = useState<ReportSummary | null>(null)
-  const [books, setBooks] = useState<Book[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [members, setMembers] = useState<User[]>([])
-  const [loans, setLoans] = useState<Loan[]>([])
-  const [reservations, setReservations] = useState<Reservation[]>([])
+
+  const { data: summary } = useCachedQuery<ReportSummary>(
+    'reports:summary',
+    () => api.reports.summary(),
+    DEFAULT_TTL_MS,
+  )
+  const { data: booksPage } = useCachedQuery<PaginatedBooks>(
+    'books:all',
+    () => api.books.list({ limit: 100 }),
+    DEFAULT_TTL_MS,
+  )
+  const { data: categoriesData } = useCachedQuery<Category[]>(
+    'categories:all',
+    () => api.categories.list(),
+    CATEGORIES_TTL_MS,
+  )
+  const { data: membersData } = useCachedQuery<User[]>(
+    'users:members',
+    () => api.users.list({ role: 'member' }),
+    DEFAULT_TTL_MS,
+  )
+  const { data: loansData } = useCachedQuery<Loan[]>(
+    'loans:all',
+    () => api.loans.list(),
+    DEFAULT_TTL_MS,
+  )
+  const { data: reservationsData } = useCachedQuery<Reservation[]>(
+    'reservations:all',
+    () => api.reservations.list(),
+    DEFAULT_TTL_MS,
+  )
+
+  const books = booksPage?.items ?? []
+  const categories = categoriesData ?? []
+  const members = membersData ?? []
+  const loans = loansData ?? []
+  const reservations = reservationsData ?? []
 
   const [loanUserId, setLoanUserId] = useState('')
   const [loanBookId, setLoanBookId] = useState('')
@@ -90,31 +134,6 @@ export function AdminDashboardPage() {
     category_id: 1,
   })
   const [newCategoryName, setNewCategoryName] = useState('')
-
-  const loadAll = async () => {
-    try {
-      const [sumData, booksData, catData, memData, loanData, resData] = await Promise.all([
-        api.reports.summary(),
-        api.books.list({ limit: 100 }),
-        api.categories.list(),
-        api.users.list({ role: 'member' }),
-        api.loans.list(),
-        api.reservations.list(),
-      ])
-      setSummary(sumData)
-      setBooks(booksData.items)
-      setCategories(catData)
-      setMembers(memData)
-      setLoans(loanData)
-      setReservations(resData)
-    } catch (err) {
-      notify('Gagal memuat data admin', err instanceof Error ? err.message : undefined, 'error')
-    }
-  }
-
-  useEffect(() => {
-    loadAll()
-  }, [])
 
   const timelineDays = useMemo(() => getTimelineDays(), [])
   const q = searchQuery.trim().toLowerCase()
@@ -157,11 +176,14 @@ export function AdminDashboardPage() {
     e.preventDefault()
     if (!loanUserId || !loanBookId) return
     try {
-      await api.loans.create({ user_id: Number(loanUserId), book_id: Number(loanBookId) })
+      const res = await api.loans.create({
+        user_id: Number(loanUserId),
+        book_id: Number(loanBookId),
+      })
+      applyLoanCreatedPatch(res)
       notify('Peminjaman dicatat', 'Transaksi peminjaman baru berhasil dibuat.', 'success')
       setLoanUserId('')
       setLoanBookId('')
-      loadAll()
     } catch (err) {
       notify('Gagal mencatat peminjaman', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -169,13 +191,13 @@ export function AdminDashboardPage() {
 
   const handleReturnBook = async (loanId: number) => {
     try {
-      const updated = await api.loans.returnBook(loanId)
+      const res = await api.loans.returnBook(loanId)
+      applyLoanReturnedPatch(res)
       const msg =
-        updated.denda > 0
-          ? `Buku dikembalikan dengan denda ${formatRupiah(updated.denda)}.`
+        res.loan.denda > 0
+          ? `Buku dikembalikan dengan denda ${formatRupiah(res.loan.denda)}.`
           : 'Buku dikembalikan tepat waktu tanpa denda.'
       notify('Pengembalian diproses', msg, 'success')
-      loadAll()
     } catch (err) {
       notify('Gagal memproses pengembalian', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -183,9 +205,9 @@ export function AdminDashboardPage() {
 
   const handlePayFine = async (loanId: number) => {
     try {
-      await api.loans.payFine(loanId)
+      const res = await api.loans.payFine(loanId)
+      upsertLoanInCache(res.loan)
       notify('Denda lunas', 'Status pembayaran denda diperbarui.', 'success')
-      loadAll()
     } catch (err) {
       notify('Gagal melunasi denda', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -193,9 +215,9 @@ export function AdminDashboardPage() {
 
   const handleApproveReservation = async (resId: number) => {
     try {
-      await api.reservations.approve(resId)
+      const res = await api.reservations.approve(resId)
+      applyLoanCreatedPatch(res)
       notify('Booking disetujui', 'Reservasi dikonversi menjadi peminjaman aktif.', 'success')
-      loadAll()
     } catch (err) {
       notify('Gagal menyetujui booking', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -203,9 +225,9 @@ export function AdminDashboardPage() {
 
   const handleCancelReservation = async (resId: number) => {
     try {
-      await api.reservations.cancel(resId)
+      const res = await api.reservations.cancel(resId)
+      upsertReservationInCache(res.reservation)
       notify('Booking dibatalkan', 'Reservasi berhasil dibatalkan.', 'info')
-      loadAll()
     } catch (err) {
       notify('Gagal membatalkan booking', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -247,14 +269,15 @@ export function AdminDashboardPage() {
     e.preventDefault()
     try {
       if (editingBook) {
-        await api.books.update(editingBook.id, bookForm)
+        const res = await api.books.update(editingBook.id, bookForm)
+        upsertBookInCache(res.book)
         notify('Buku diperbarui', `"${bookForm.judul}" berhasil diperbarui.`, 'success')
       } else {
-        await api.books.create(bookForm)
+        const res = await api.books.create(bookForm)
+        upsertBookInCache(res.book)
         notify('Buku ditambahkan', `"${bookForm.judul}" ditambahkan ke katalog.`, 'success')
       }
       setDrawerOpen(false)
-      loadAll()
     } catch (err) {
       notify('Gagal menyimpan buku', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -262,9 +285,9 @@ export function AdminDashboardPage() {
 
   const handleDeleteBook = async (book: Book) => {
     try {
-      await api.books.delete(book.id)
+      const res = await api.books.delete(book.id)
+      removeBookInCache(res.deleted_id)
       notify('Buku dihapus', `"${book.judul}" telah dihapus.`, 'info')
-      loadAll()
     } catch (err) {
       notify('Gagal menghapus buku', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -274,10 +297,10 @@ export function AdminDashboardPage() {
     e.preventDefault()
     if (!newCategoryName.trim()) return
     try {
-      await api.categories.create({ nama_kategori: newCategoryName.trim() })
+      const created = await api.categories.create({ nama_kategori: newCategoryName.trim() })
+      upsertCategoryInCache(created)
       notify('Kategori ditambahkan', `Kategori "${newCategoryName}" berhasil dibuat.`, 'success')
       setNewCategoryName('')
-      loadAll()
     } catch (err) {
       notify('Gagal menambah kategori', err instanceof Error ? err.message : undefined, 'error')
     }
@@ -285,13 +308,13 @@ export function AdminDashboardPage() {
 
   const handleToggleMember = async (member: User) => {
     try {
-      const updated = await api.users.toggleStatus(member.id)
+      const res = await api.users.toggleStatus(member.id)
+      upsertUserInCache(res.user)
       notify(
         'Status anggota diperbarui',
-        `${updated.nama} kini ${updated.is_active ? 'Aktif' : 'Ditangguhkan'}.`,
+        `${res.user.nama} kini ${res.user.is_active ? 'Aktif' : 'Ditangguhkan'}.`,
         'info',
       )
-      loadAll()
     } catch (err) {
       notify('Gagal mengubah status', err instanceof Error ? err.message : undefined, 'error')
     }

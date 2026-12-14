@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -9,11 +9,13 @@ import {
 } from '@/components/motion/center-morph-modal'
 import { Pagination } from '@/components/motion/pagination'
 import { useAuth } from '@/context/AuthContext'
+import { useCachedQuery } from '@/hooks/useCachedQuery'
 import { api } from '@/lib/api'
 import { getBookCoverTint, getShortBookTitle } from '@/lib/bookUtils'
+import { CATEGORIES_TTL_MS, DEFAULT_TTL_MS } from '@/lib/cache'
 import { EASE_OUT } from '@/lib/ease'
 import { cn } from '@/lib/utils'
-import type { Book, Category, PublicStats } from '@/types'
+import type { Book, Category, PaginatedBooks, PublicStats } from '@/types'
 
 const PAGE_SIZE = 8
 
@@ -49,25 +51,29 @@ export function HomePage() {
   const navigate = useNavigate()
   const reduce = useReducedMotion() ?? false
 
-  const [books, setBooks] = useState<Book[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [stats, setStats] = useState<PublicStats | null>(null)
+  const { data: booksPage, loading } = useCachedQuery<PaginatedBooks>(
+    'books:all',
+    () => api.books.list({ limit: 100 }),
+    DEFAULT_TTL_MS,
+  )
+  const { data: categoriesData } = useCachedQuery<Category[]>(
+    'categories:all',
+    () => api.categories.list(),
+    CATEGORIES_TTL_MS,
+  )
+  const { data: stats } = useCachedQuery<PublicStats>(
+    'public:stats',
+    () => api.public.stats(),
+    DEFAULT_TTL_MS,
+  )
+
+  const books = booksPage?.items ?? []
+  const categories = categoriesData ?? []
+
   const [searchQuery, setSearchQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<number | 'all'>('all')
   const [page, setPage] = useState(1)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    Promise.all([api.books.list({ limit: 100 }), api.categories.list(), api.public.stats()])
-      .then(([booksRes, catsRes, statsRes]) => {
-        setBooks(booksRes.items)
-        setCategories(catsRes)
-        setStats(statsRes)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()

@@ -1,13 +1,20 @@
+import { clearAllClientCache } from '@/lib/cache'
 import type {
   Book,
+  BookDeleteResponse,
+  BookMutationResponse,
   Category,
   Loan,
+  LoanMutationResponse,
+  LoanStockMutationResponse,
   PaginatedBooks,
   PublicStats,
   ReportSummary,
   Reservation,
+  ReservationMutationResponse,
   TokenResponse,
   User,
+  UserMutationResponse,
 } from '@/types'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
@@ -57,6 +64,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (response.status === 401) {
     clearAuthStorage()
+    clearAllClientCache()
     if (!window.location.pathname.startsWith('/login')) {
       window.location.href = '/login'
     }
@@ -127,16 +135,16 @@ export const api = {
       return request<PaginatedBooks>(`/books${qs ? `?${qs}` : ''}`)
     },
     create: (payload: Omit<Book, 'id' | 'category_name'>) =>
-      request<Book>('/books', {
+      request<BookMutationResponse>('/books', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
     update: (id: number, payload: Partial<Omit<Book, 'id' | 'category_name'>>) =>
-      request<Book>(`/books/${id}`, {
+      request<BookMutationResponse>(`/books/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       }),
-    delete: (id: number) => request<void>(`/books/${id}`, { method: 'DELETE' }),
+    delete: (id: number) => request<BookDeleteResponse>(`/books/${id}`, { method: 'DELETE' }),
   },
 
   users: {
@@ -148,32 +156,35 @@ export const api = {
       return request<User[]>(`/users${qs ? `?${qs}` : ''}`)
     },
     toggleStatus: (id: number) =>
-      request<User>(`/users/${id}/toggle-status`, { method: 'PATCH' }),
+      request<UserMutationResponse>(`/users/${id}/toggle-status`, { method: 'PATCH' }),
   },
 
   loans: {
     list: (status?: string) =>
       request<Loan[]>(`/loans${status ? `?status=${encodeURIComponent(status)}` : ''}`),
     create: (payload: { user_id: number; book_id: number; duration_days?: number }) =>
-      request<Loan>('/loans', {
+      request<LoanStockMutationResponse>('/loans', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    extend: (id: number) => request<Loan>(`/loans/${id}/extend`, { method: 'PUT' }),
-    returnBook: (id: number) => request<Loan>(`/loans/${id}/return`, { method: 'PUT' }),
-    payFine: (id: number) => request<Loan>(`/loans/${id}/pay-fine`, { method: 'PATCH' }),
+    extend: (id: number) => request<LoanMutationResponse>(`/loans/${id}/extend`, { method: 'PUT' }),
+    returnBook: (id: number) =>
+      request<LoanStockMutationResponse>(`/loans/${id}/return`, { method: 'PUT' }),
+    payFine: (id: number) =>
+      request<LoanMutationResponse>(`/loans/${id}/pay-fine`, { method: 'PATCH' }),
   },
 
   reservations: {
     list: () => request<Reservation[]>('/reservations'),
     create: (book_id: number) =>
-      request<Reservation>('/reservations', {
+      request<ReservationMutationResponse>('/reservations', {
         method: 'POST',
         body: JSON.stringify({ book_id }),
       }),
-    approve: (id: number) => request<Loan>(`/reservations/${id}/approve`, { method: 'PUT' }),
+    approve: (id: number) =>
+      request<LoanStockMutationResponse>(`/reservations/${id}/approve`, { method: 'PUT' }),
     cancel: (id: number) =>
-      request<Reservation>(`/reservations/${id}/cancel`, { method: 'PUT' }),
+      request<ReservationMutationResponse>(`/reservations/${id}/cancel`, { method: 'PUT' }),
   },
 
   reports: {

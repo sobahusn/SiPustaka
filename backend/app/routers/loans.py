@@ -2,11 +2,19 @@ from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import selectinload
 from sqlmodel import Session, func, select
 
+from app.cache import patch_book_stock_in_cache, patch_stats_delta
 from app.database import get_session
 from app.models import Book, Loan, LoanStatus, User, UserRole
-from app.schemas import LoanCreate, LoanResponse
+from app.schemas import (
+    BookStockDelta,
+    LoanCreate,
+    LoanMutationResponse,
+    LoanResponse,
+    LoanStockMutationResponse,
+)
 from app.security import require_active_user, require_admin
 
 router = APIRouter(prefix="/loans", tags=["Loans & Circulation"])
@@ -30,10 +38,14 @@ def generate_transaction_code(session: Session) -> str:
         seq += 1
 
 
-def serialize_loan(loan: Loan, session: Session) -> LoanResponse:
+def serialize_loan(
+    loan: Loan,
+    user: Optional[User] = None,
+    book: Optional[Book] = None,
+) -> LoanResponse:
     """Serialize a Loan with related user/book metadata and live fine estimate."""
-    user = session.get(User, loan.user_id)
-    book = session.get(Book, loan.book_id)
+    resolved_user = user or loan.user
+    resolved_book = book or loan.book
 
     estimated_fine = loan.denda
     effective_status = loan.status
@@ -55,10 +67,10 @@ def serialize_loan(loan: Loan, session: Session) -> LoanResponse:
         denda=loan.denda,
         is_fine_paid=loan.is_fine_paid,
         extended_count=loan.extended_count,
-        user_nama=user.nama if user else None,
-        user_nim_nip=user.nim_nip if user else None,
-        book_judul=book.judul if book else None,
-        book_isbn=book.isbn if book else None,
+        user_nama=resolved_user.nama if resolved_user else None,
+        user_nim_nip=resolved_user.nim_nip if resolved_user else None,
+        book_judul=resolved_book.judul if resolved_book else None,
+        book_isbn=resolved_book.isbn if resolved_book else None,
         estimated_fine=estimated_fine,
     )
 
@@ -69,7 +81,7 @@ def create_loan_record(
     book: Book,
     duration_days: int = 7,
 ) -> Loan:
-    """Shared helper to validate borrowing rules, create a Loan, and decrement stock."""
+    """Validate borrowing rules, create a Loan, decrement stock, and patch server cache."""
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -105,11 +117,19 @@ def create_loan_record(
         is_fine_paid=True,
         extended_count=0,
     )
+    was_available = book.stok_tersedia > 0
     book.stok_tersedia -= 1
     session.add(book)
     session.add(loan)
     session.commit()
     session.refresh(loan)
+    session.refresh(book)
+
+    patch_book_stock_in_cache(book.id, book.stok_tersedia, book.stok_total)  # type: ignore[arg-type]
+    patch_stats_delta(
+        available_titles_delta=-1 if (was_available and book.stok_tersedia == 0) else 0,
+        available_exemplars_delta=-1,
+    )
     return loan
 
 
@@ -119,24 +139,27 @@ def list_loans(
     current_user: User = Depends(require_active_user),
     session: Session = Depends(get_session),
 ) -> list[LoanResponse]:
-    """List loans (Admin sees all; Member sees only their own loans)."""
-    stmt = select(Loan)
+    """List loans with eager loading (Admin sees all; Member sees only own)."""
+    stmt = select(Loan).options(
+        selectinload(Loan.user),  # type: ignore[arg-type]
+        selectinload(Loan.book),  # type: ignore[arg-type]
+    )
     if current_user.role != UserRole.admin:
         stmt = stmt.where(Loan.user_id == current_user.id)
     if status_filter is not None:
         stmt = stmt.where(Loan.status == status_filter)
 
     loans = session.exec(stmt.order_by(Loan.id.desc())).all()  # type: ignore[union-attr]
-    return [serialize_loan(loan, session) for loan in loans]
+    return [serialize_loan(loan) for loan in loans]
 
 
-@router.post("", response_model=LoanResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=LoanStockMutationResponse, status_code=status.HTTP_201_CREATED)
 def create_loan(
     payload: LoanCreate,
     current_user: User = Depends(require_active_user),
     session: Session = Depends(get_session),
-) -> LoanResponse:
-    """Create a new loan (Admin can lend to any member; Member can lend for self)."""
+) -> LoanStockMutationResponse:
+    """Create a loan and return enriched loan + book stock delta."""
     if current_user.role != UserRole.admin and payload.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -152,17 +175,28 @@ def create_loan(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buku tidak ditemukan.")
 
     loan = create_loan_record(session, target_user, book, payload.duration_days)
-    return serialize_loan(loan, session)
+    return LoanStockMutationResponse(
+        loan=serialize_loan(loan, target_user, book),
+        book_stock=BookStockDelta(
+            id=book.id,  # type: ignore[arg-type]
+            stok_tersedia=book.stok_tersedia,
+            stok_total=book.stok_total,
+        ),
+    )
 
 
-@router.put("/{loan_id}/extend", response_model=LoanResponse)
+@router.put("/{loan_id}/extend", response_model=LoanMutationResponse)
 def extend_loan(
     loan_id: int,
     current_user: User = Depends(require_active_user),
     session: Session = Depends(get_session),
-) -> LoanResponse:
+) -> LoanMutationResponse:
     """Extend loan due date by +7 days (allowed once if not overdue)."""
-    loan = session.get(Loan, loan_id)
+    loan = session.exec(
+        select(Loan)
+        .options(selectinload(Loan.user), selectinload(Loan.book))  # type: ignore[arg-type]
+        .where(Loan.id == loan_id)
+    ).first()
     if not loan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data peminjaman tidak ditemukan.")
 
@@ -192,17 +226,21 @@ def extend_loan(
     session.add(loan)
     session.commit()
     session.refresh(loan)
-    return serialize_loan(loan, session)
+    return LoanMutationResponse(loan=serialize_loan(loan))
 
 
-@router.put("/{loan_id}/return", response_model=LoanResponse)
+@router.put("/{loan_id}/return", response_model=LoanStockMutationResponse)
 def return_loan(
     loan_id: int,
     session: Session = Depends(get_session),
     _: User = Depends(require_admin),
-) -> LoanResponse:
-    """Process book return, auto-calculate overdue fine (Rp 2.000/day), and restore stock (Admin only)."""
-    loan = session.get(Loan, loan_id)
+) -> LoanStockMutationResponse:
+    """Process book return, calculate fine, restore stock, and patch server cache (Admin only)."""
+    loan = session.exec(
+        select(Loan)
+        .options(selectinload(Loan.user), selectinload(Loan.book))  # type: ignore[arg-type]
+        .where(Loan.id == loan_id)
+    ).first()
     if not loan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data peminjaman tidak ditemukan.")
 
@@ -222,24 +260,47 @@ def return_loan(
     loan.status = LoanStatus.dikembalikan
 
     book = session.get(Book, loan.book_id)
-    if book and book.stok_tersedia < book.stok_total:
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buku tidak ditemukan.")
+
+    was_empty = book.stok_tersedia == 0
+    if book.stok_tersedia < book.stok_total:
         book.stok_tersedia += 1
         session.add(book)
 
     session.add(loan)
     session.commit()
     session.refresh(loan)
-    return serialize_loan(loan, session)
+    session.refresh(book)
+
+    patch_book_stock_in_cache(book.id, book.stok_tersedia, book.stok_total)  # type: ignore[arg-type]
+    patch_stats_delta(
+        available_titles_delta=1 if (was_empty and book.stok_tersedia > 0) else 0,
+        available_exemplars_delta=1,
+    )
+
+    return LoanStockMutationResponse(
+        loan=serialize_loan(loan, loan.user, book),
+        book_stock=BookStockDelta(
+            id=book.id,  # type: ignore[arg-type]
+            stok_tersedia=book.stok_tersedia,
+            stok_total=book.stok_total,
+        ),
+    )
 
 
-@router.patch("/{loan_id}/pay-fine", response_model=LoanResponse)
+@router.patch("/{loan_id}/pay-fine", response_model=LoanMutationResponse)
 def pay_fine(
     loan_id: int,
     session: Session = Depends(get_session),
     _: User = Depends(require_admin),
-) -> LoanResponse:
+) -> LoanMutationResponse:
     """Mark an overdue loan fine as paid (Admin only)."""
-    loan = session.get(Loan, loan_id)
+    loan = session.exec(
+        select(Loan)
+        .options(selectinload(Loan.user), selectinload(Loan.book))  # type: ignore[arg-type]
+        .where(Loan.id == loan_id)
+    ).first()
     if not loan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data peminjaman tidak ditemukan.")
 
@@ -247,4 +308,4 @@ def pay_fine(
     session.add(loan)
     session.commit()
     session.refresh(loan)
-    return serialize_loan(loan, session)
+    return LoanMutationResponse(loan=serialize_loan(loan))
