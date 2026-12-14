@@ -64,9 +64,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(errBody.detail || 'Sesi berakhir. Silakan login kembali.')
   }
 
+  if (response.status === 429) {
+    throw new Error('Terlalu banyak percobaan login. Silakan tunggu 1 menit sebelum mencoba lagi.')
+  }
+
   if (!response.ok) {
     const errBody = await response.json().catch(() => ({}))
-    throw new Error(errBody.detail || `Terjadi kesalahan (${response.status})`)
+    throw new Error(errBody.detail || errBody.error || `Terjadi kesalahan (${response.status})`)
   }
 
   if (response.status === 204) {
