@@ -112,12 +112,12 @@
     --chart-5: #DCE5F9;
     --radius: 0.75rem;
     --sidebar: #1E439C;
-    --sidebar-foreground: #DCE5F9;
-    --sidebar-primary: #FFFFFF;
+    --sidebar-foreground: #FFFFFF;
+    --sidebar-primary: #E8EEFB;
     --sidebar-primary-foreground: #1E439C;
-    --sidebar-accent: #E8EEFB;
-    --sidebar-accent-foreground: #1E439C;
-    --sidebar-border: rgba(255, 255, 255, 0.15);
+    --sidebar-accent: #2B52B3;
+    --sidebar-accent-foreground: #FFFFFF;
+    --sidebar-border: #2B52B3;
     --sidebar-ring: #8EA8E5;
     --border-strong: #CBD5E1;
     --neon: #1E439C;

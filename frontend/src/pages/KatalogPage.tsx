@@ -110,8 +110,8 @@ export function KatalogPage() {
           id: `${book.id}-b-${i}`,
           title: 'Dipinjam',
           author: book.penulis,
-          color: '#E8EEFB',
-          textColor: '#64748B',
+          color: '#DCE5F9',
+          textColor: '#1E439C',
           thickness: 28,
         })
       }

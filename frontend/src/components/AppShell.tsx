@@ -52,7 +52,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <AnimatedSidebar
         collapsible="icon"
-        className="border-r-0 bg-[#1E439C] text-white [&_[data-slot=sidebar-inner]]:bg-[#1E439C]"
+        className="border-r-0 bg-[#1E439C] text-white"
+        panelClassName="bg-[#1E439C] text-white border-[#2B52B3]"
       >
         <AnimatedSidebarHeader className="px-4 py-5">
           <Link to="/" className="truncate text-lg font-bold tracking-tight text-white">
@@ -75,10 +76,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       isActive={active}
                       onSelect={() => navigate(item.to)}
                       className={cn(
-                        'rounded-lg text-sm transition-colors',
+                        'rounded-xl text-sm transition-colors',
                         active
-                          ? 'font-semibold text-[#1E439C]'
-                          : 'text-[#DCE5F9] hover:bg-white/10 hover:text-white',
+                          ? 'bg-[#E8EEFB] font-semibold text-[#1E439C]'
+                          : 'text-[#DCE5F9] hover:bg-[#2B52B3] hover:text-white',
                       )}
                     >
                       {item.label}
@@ -94,14 +95,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AnimatedSidebarFooter className="border-t border-white/15 px-4 py-4">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-white">{user.nama}</p>
-              <p className="text-xs text-[#DCE5F9]">
+              <p className="text-xs text-[#B8CAFA]">
                 {user.role === 'admin' ? 'Pustakawan' : 'Anggota'}
               </p>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCE5F9] transition-colors hover:bg-white/10 hover:text-white"
+              className="mt-2 flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-xs font-medium text-[#DCE5F9] transition-colors hover:bg-[#2B52B3] hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Keluar</span>
@@ -113,9 +114,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </AnimatedSidebar>
 
       <AnimatedSidebarInset className="bg-[#F4F6FA]">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-[#E2E8F0] bg-[#F4F6FA] px-4 lg:hidden">
-          <AnimatedSidebarTrigger className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#1E439C]" />
-          <Link to="/" className="text-sm font-bold text-[#1E439C]">
+        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-[#E2E8F0] bg-[#1E439C] px-4 text-white md:hidden">
+          <AnimatedSidebarTrigger className="rounded-lg border border-white/20 bg-[#2B52B3] p-1.5 text-white hover:bg-white/15" />
+          <Link to="/" className="text-sm font-bold text-white">
             SiPustaka
           </Link>
         </header>

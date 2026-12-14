@@ -697,10 +697,13 @@ function Spine({
   hidden: boolean;
   shade: MotionValue<number> | null;
 }) {
+  const isBorrowedSpine = book.title === "Dipinjam";
+
   return (
     <motion.span
       className={cn(
         "absolute top-0 left-0 flex flex-col items-center overflow-hidden rounded-[2px] py-3 [backface-visibility:hidden]",
+        isBorrowedSpine && "border-[1.5px] border-dashed border-[#8EA8E5]",
         FOCUS_RING,
       )}
       style={{ width: thickness, height, backgroundColor: book.color, color: text }}
@@ -708,8 +711,9 @@ function Spine({
       animate={{ opacity: hidden ? 0 : 1 }}
       transition={FADE}
     >
-      {/* Rounded cloth: a dark rim on each edge and a soft highlight. */}
-      <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.28),rgba(255,255,255,0.14)_28%,rgba(255,255,255,0)_55%,rgba(0,0,0,0.22))]" />
+      {!isBorrowedSpine && (
+        <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.16),rgba(255,255,255,0.08)_28%,rgba(255,255,255,0)_55%,rgba(0,0,0,0.14))]" />
+      )}
       <span className="pointer-events-none absolute inset-x-0 top-2 h-px bg-current opacity-30" />
       <span className="pointer-events-none absolute inset-x-0 bottom-2 h-px bg-current opacity-30" />
       {book.author ? (
