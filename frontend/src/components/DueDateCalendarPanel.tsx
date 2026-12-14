@@ -5,7 +5,8 @@ import { formatRupiah, getShortBookTitle } from '@/lib/bookUtils'
 import { cn } from '@/lib/utils'
 import type { Book, Loan } from '@/types'
 
-type CalendarViewMode = 'two_weeks' | 'month'
+type DesktopViewMode = 'two_weeks' | 'month'
+type MobileViewMode = 'calendar' | 'agenda'
 
 interface CalendarDay {
   iso: string
@@ -15,6 +16,7 @@ interface CalendarDay {
 }
 
 const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+const FULL_DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const MONTHS_ID = [
   'Januari',
   'Februari',
@@ -55,6 +57,13 @@ function formatIndoDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   if (!y || !m || !d) return iso
   return `${d} ${SHORT_MONTHS_ID[m - 1]} ${y}`
+}
+
+function formatIndoFullDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  const dateObj = new Date(y, m - 1, d)
+  return `${FULL_DAYS_ID[dateObj.getDay()]}, ${d} ${SHORT_MONTHS_ID[m - 1]} ${y}`
 }
 
 function startOfMondayWeek(d: Date): Date {
@@ -141,13 +150,15 @@ export function DueDateCalendarPanel({
   const reduce = useReducedMotion() ?? false
   const todayIso = useMemo(() => toIsoLocal(new Date()), [])
 
-  const [viewMode, setViewMode] = useState<CalendarViewMode>('two_weeks')
+  const [viewMode, setViewMode] = useState<DesktopViewMode>('two_weeks')
+  const [mobileView, setMobileView] = useState<MobileViewMode>('calendar')
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
     const d = new Date()
     d.setHours(0, 0, 0, 0)
     return d
   })
   const [mobileSelectedIso, setMobileSelectedIso] = useState<string>(todayIso)
+  const [hasUserSelectedMobileDay, setHasUserSelectedMobileDay] = useState(false)
   const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null)
   const [dayOverflowIso, setDayOverflowIso] = useState<string | null>(null)
 
@@ -167,6 +178,19 @@ export function DueDateCalendarPanel({
     return map
   }, [activeLoans])
 
+  const sortedDueDates = useMemo(
+    () => Array.from(loansByDate.keys()).sort(),
+    [loansByDate],
+  )
+
+  useEffect(() => {
+    // Auto-select earliest active due date on mobile when today has 0 scheduled returns
+    if (hasUserSelectedMobileDay || sortedDueDates.length === 0) return
+    if ((loansByDate.get(todayIso)?.length ?? 0) === 0) {
+      setMobileSelectedIso(sortedDueDates[0])
+    }
+  }, [hasUserSelectedMobileDay, loansByDate, sortedDueDates, todayIso])
+
   const calendarDays = useMemo(
     () =>
       viewMode === 'two_weeks'
@@ -175,20 +199,10 @@ export function DueDateCalendarPanel({
     [viewMode, anchorDate, todayIso],
   )
 
-  const mobileWeekDays = useMemo(() => {
-    const start = startOfMondayWeek(anchorDate)
-    return Array.from({ length: 7 }).map((_, idx) => {
-      const d = new Date(start)
-      d.setDate(start.getDate() + idx)
-      const iso = toIsoLocal(d)
-      return {
-        iso,
-        dayNum: d.getDate(),
-        weekday: WEEKDAYS[idx],
-        isToday: iso === todayIso,
-      }
-    })
-  }, [anchorDate, todayIso])
+  const mobileMonthDays = useMemo(
+    () => buildMonthDays(anchorDate, todayIso),
+    [anchorDate, todayIso],
+  )
 
   const selectedLoan = useMemo(
     () => activeLoans.find((l) => l.id === selectedLoanId) ?? null,
@@ -207,10 +221,10 @@ export function DueDateCalendarPanel({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedLoanId, dayOverflowIso])
 
-  const handleStep = (dir: -1 | 1) => {
+  const handleStep = (dir: -1 | 1, forceMonth = false) => {
     setAnchorDate((prev) => {
       const next = new Date(prev)
-      if (viewMode === 'two_weeks') {
+      if (!forceMonth && viewMode === 'two_weeks') {
         next.setDate(prev.getDate() + dir * 14)
       } else {
         next.setMonth(prev.getMonth() + dir)
@@ -223,16 +237,77 @@ export function DueDateCalendarPanel({
     const now = new Date()
     now.setHours(0, 0, 0, 0)
     setAnchorDate(now)
+    setHasUserSelectedMobileDay(true)
     setMobileSelectedIso(todayIso)
   }
 
   const monthYearLabel = `${MONTHS_ID[anchorDate.getMonth()]} ${anchorDate.getFullYear()}`
   const overflowLoans = dayOverflowIso ? (loansByDate.get(dayOverflowIso) ?? []) : []
-  const mobileLoans = loansByDate.get(mobileSelectedIso) ?? []
+  const mobileSelectedLoans = loansByDate.get(mobileSelectedIso) ?? []
+
+  const renderMobileLoanCard = (ln: Loan) => {
+    const tone = getEventTone(ln, todayIso)
+    const canExtend =
+      ln.extended_count === 0 && tone !== 'overdue' && ln.tanggal_jatuh_tempo >= todayIso
+
+    return (
+      <div
+        key={ln.id}
+        className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedLoanId(ln.id)}
+            className="text-left text-sm font-semibold leading-snug text-[#111827] hover:text-[#1E439C]"
+          >
+            {ln.book_judul || 'Buku'}
+          </button>
+          <span
+            className={cn(
+              'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+              tone === 'overdue' && 'bg-[#FEE2E2] text-[#991B1B]',
+              tone === 'today' && 'bg-[#FEF3C7] text-[#92400E]',
+              tone === 'upcoming' && 'bg-[#DCE5F9] text-[#1E439C]',
+            )}
+          >
+            {getDueBadgeText(ln, todayIso)}
+          </span>
+        </div>
+
+        <p className="mt-1 text-xs font-medium text-[#1E439C]">
+          {ln.user_nama}
+          {ln.user_nim_nip ? ` (${ln.user_nim_nip})` : ''}
+        </p>
+        <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
+          {ln.kode_transaksi}
+          {ln.estimated_fine > 0 ? ` · Denda ${formatRupiah(ln.estimated_fine)}` : ''}
+        </p>
+
+        <div className="grid grid-cols-2 gap-2 pt-2.5">
+          <button
+            type="button"
+            disabled={!canExtend}
+            onClick={() => onExtend(ln.id)}
+            className="rounded-full border border-[#8EA8E5] bg-white py-2 text-xs font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Perpanjang +7h
+          </button>
+          <button
+            type="button"
+            onClick={() => onReturn(ln.id)}
+            className="rounded-full bg-[#1E439C] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#17357D]"
+          >
+            Kembalikan
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <section className="mb-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
-      {/* Google Calendar-Style Toolbar */}
+    <section className="mb-6 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
+      {/* Toolbar */}
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <div>
@@ -256,20 +331,20 @@ export function DueDateCalendarPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleJumpToday}
-            className="rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111827] transition-colors hover:bg-[#F4F6FA]"
-          >
-            Hari ini
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleJumpToday}
+              className="rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111827] transition-colors hover:bg-[#F4F6FA]"
+            >
+              Hari ini
+            </button>
 
-          <div className="flex items-center gap-1">
             <button
               type="button"
               aria-label="Periode sebelumnya"
-              onClick={() => handleStep(-1)}
+              onClick={() => handleStep(-1, mobileView === 'calendar' && window.innerWidth < 768)}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#111827] transition-colors hover:bg-[#F4F6FA]"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -277,14 +352,15 @@ export function DueDateCalendarPanel({
             <button
               type="button"
               aria-label="Periode berikutnya"
-              onClick={() => handleStep(1)}
+              onClick={() => handleStep(1, mobileView === 'calendar' && window.innerWidth < 768)}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#111827] transition-colors hover:bg-[#F4F6FA]"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F4F6FA] p-0.5 text-xs">
+          {/* Desktop 2 Minggu / Bulan toggle */}
+          <div className="hidden rounded-full border border-[#E2E8F0] bg-[#F4F6FA] p-0.5 text-xs md:inline-flex">
             <button
               type="button"
               onClick={() => setViewMode('two_weeks')}
@@ -310,10 +386,38 @@ export function DueDateCalendarPanel({
               Bulan
             </button>
           </div>
+
+          {/* Mobile Kalender / Agenda toggle */}
+          <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F4F6FA] p-0.5 text-xs md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileView('calendar')}
+              className={cn(
+                'rounded-full px-3 py-1 font-medium transition-colors',
+                mobileView === 'calendar'
+                  ? 'bg-[#1E439C] text-white'
+                  : 'text-[#64748B] hover:text-[#111827]',
+              )}
+            >
+              Kalender
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileView('agenda')}
+              className={cn(
+                'rounded-full px-3 py-1 font-medium transition-colors',
+                mobileView === 'agenda'
+                  ? 'bg-[#1E439C] text-white'
+                  : 'text-[#64748B] hover:text-[#111827]',
+              )}
+            >
+              Agenda
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Desktop 7-Column Calendar Matrix (Zero Horizontal Scrollbars) */}
+      {/* Desktop 7-Column Calendar Matrix */}
       <div className="hidden md:block">
         <div className="grid grid-cols-7 border-b border-[#E2E8F0] pb-2">
           {WEEKDAYS.map((day) => (
@@ -402,73 +506,121 @@ export function DueDateCalendarPanel({
         </div>
       </div>
 
-      {/* Mobile Compact 7-Day Week Strip + Selected-Day Event List */}
+      {/* Mobile Compact 7-Column Month Grid or Agenda View */}
       <div className="md:hidden">
-        <div className="grid grid-cols-7 gap-1 border-b border-[#E2E8F0] pb-3">
-          {mobileWeekDays.map((day) => {
-            const count = loansByDate.get(day.iso)?.length ?? 0
-            const active = mobileSelectedIso === day.iso
-            return (
-              <button
-                key={day.iso}
-                type="button"
-                onClick={() => setMobileSelectedIso(day.iso)}
-                className={cn(
-                  'flex flex-col items-center rounded-lg py-2 text-xs transition-colors',
-                  active
-                    ? 'bg-[#1E439C] font-semibold text-white'
-                    : day.isToday
-                      ? 'bg-[#E8EEFB] font-semibold text-[#1E439C]'
-                      : 'bg-[#F4F6FA] text-[#111827]',
-                )}
-              >
-                <span className="text-[10px] opacity-80">{day.weekday}</span>
-                <span className="mt-0.5">{day.dayNum}</span>
-                <span
-                  className={cn(
-                    'mt-1 h-1.5 w-1.5 rounded-full',
-                    count > 0 ? (active ? 'bg-white' : 'bg-[#1E439C]') : 'bg-transparent',
-                  )}
-                />
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="mt-3 space-y-2">
-          <p className="text-xs font-semibold text-[#64748B]">
-            Jadwal {formatIndoDate(mobileSelectedIso)}
-          </p>
-          {mobileLoans.length === 0 ? (
-            <p className="rounded-lg bg-[#F4F6FA] px-3 py-3 text-xs text-[#64748B]">
-              Tidak ada buku jatuh tempo pada tanggal ini.
-            </p>
-          ) : (
-            mobileLoans.map((ln) => {
-              const tone = getEventTone(ln, todayIso)
-              return (
-                <button
-                  key={ln.id}
-                  type="button"
-                  onClick={() => setSelectedLoanId(ln.id)}
-                  className={cn(
-                    'w-full rounded-lg border-l-2 p-2.5 text-left text-xs',
-                    tone === 'overdue' && 'border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]',
-                    tone === 'today' && 'border-[#D97706] bg-[#FEF3C7] text-[#92400E]',
-                    tone === 'upcoming' && 'border-[#1E439C] bg-[#DCE5F9] text-[#1E439C]',
-                  )}
+        {mobileView === 'calendar' ? (
+          <div>
+            <div className="grid grid-cols-7 gap-1 pb-1.5">
+              {WEEKDAYS.map((day) => (
+                <div
+                  key={day}
+                  className="text-center text-[11px] font-semibold uppercase text-[#64748B]"
                 >
-                  <div className="font-semibold">
-                    {ln.book_judul ? getShortBookTitle(ln.book_judul) : 'Buku'} · {ln.user_nama}
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {mobileMonthDays.map((day) => {
+                const dayLoans = loansByDate.get(day.iso) ?? []
+                const active = mobileSelectedIso === day.iso
+                const hasOverdue = dayLoans.some(
+                  (ln) => getEventTone(ln, todayIso) === 'overdue',
+                )
+                const hasToday = dayLoans.some((ln) => getEventTone(ln, todayIso) === 'today')
+
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    onClick={() => {
+                      setHasUserSelectedMobileDay(true)
+                      setMobileSelectedIso(day.iso)
+                    }}
+                    className={cn(
+                      'relative flex min-h-[44px] flex-col items-center justify-center rounded-lg border text-xs transition-colors',
+                      active
+                        ? 'border-[#1E439C] bg-[#1E439C] font-semibold text-white'
+                        : day.isToday
+                          ? 'border-[#8EA8E5] bg-[#E8EEFB] font-semibold text-[#1E439C]'
+                          : day.isCurrentMonth
+                            ? 'border-transparent bg-[#F4F6FA] text-[#111827] hover:border-[#E2E8F0]'
+                            : 'border-transparent bg-transparent text-[#94A3B8]',
+                    )}
+                  >
+                    <span>{day.dayNum}</span>
+
+                    {dayLoans.length > 0 && (
+                      <span className="mt-1 flex items-center gap-0.5">
+                        <span
+                          className={cn(
+                            'h-1.5 w-1.5 rounded-full',
+                            active
+                              ? 'bg-white'
+                              : hasOverdue
+                                ? 'bg-[#DC2626]'
+                                : hasToday
+                                  ? 'bg-[#D97706]'
+                                  : 'bg-[#1E439C]',
+                          )}
+                        />
+                        {dayLoans.length > 1 && (
+                          <span
+                            className={cn(
+                              'text-[9px] font-bold leading-none',
+                              active ? 'text-white' : 'text-[#1E439C]',
+                            )}
+                          >
+                            {dayLoans.length}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="mt-4 space-y-2.5 border-t border-[#E2E8F0] pt-3">
+              <p className="text-xs font-bold text-[#111827]">
+                Jadwal {formatIndoFullDay(mobileSelectedIso)}
+              </p>
+              {mobileSelectedLoans.length === 0 ? (
+                <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3 text-xs text-[#64748B]">
+                  Tidak ada buku jatuh tempo pada tanggal ini.
+                </p>
+              ) : (
+                mobileSelectedLoans.map(renderMobileLoanCard)
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {sortedDueDates.length === 0 ? (
+              <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-6 text-center text-xs text-[#64748B]">
+                Tidak ada jadwal jatuh tempo aktif saat ini.
+              </p>
+            ) : (
+              sortedDueDates.map((iso) => {
+                const dayLoans = loansByDate.get(iso) ?? []
+                return (
+                  <div key={iso} className="space-y-2">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-1.5">
+                      <span className="text-xs font-bold text-[#111827]">
+                        {formatIndoFullDay(iso)}
+                      </span>
+                      <span className="rounded-full bg-[#E8EEFB] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E439C]">
+                        {dayLoans.length} buku
+                      </span>
+                    </div>
+                    <div className="space-y-2">{dayLoans.map(renderMobileLoanCard)}</div>
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px] opacity-80">
-                    {ln.kode_transaksi}
-                  </div>
-                </button>
-              )
-            })
-          )}
-        </div>
+                )
+              })
+            )}
+          </div>
+        )}
       </div>
 
       {/* Interactive Event Detail Modal (120ms flat transition) */}
