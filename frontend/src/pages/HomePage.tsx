@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { MapPin, Search } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Link, useNavigate } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import { Button as MotionButton } from '@/components/motion/button/base'
 import {
   CenterMorphModal,
@@ -124,8 +125,8 @@ export function HomePage() {
     <div className="min-h-screen bg-[#F4F6FA] text-[#111827]">
       <header className="bg-[#1E439C] text-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="text-lg font-bold tracking-tight text-white">
-            SiPustaka
+          <Link to="/" aria-label="SiPustaka Beranda">
+            <BrandLogo surface="cobalt" />
           </Link>
 
           <nav className="flex items-center gap-5 text-sm">

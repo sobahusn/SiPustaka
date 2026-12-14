@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Link } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import { EASE_OUT } from '@/lib/ease'
 import { cn } from '@/lib/utils'
 
@@ -34,8 +35,8 @@ export function AuthLayout({ heading, subtitle, children }: AuthLayoutProps) {
     <div className="min-h-screen bg-[#F4F6FA] text-[#111827] lg:grid lg:grid-cols-12">
       {/* Mobile top bar */}
       <header className="flex h-14 items-center justify-between bg-[#1E439C] px-4 text-white lg:hidden">
-        <Link to="/" className="text-base font-bold tracking-tight">
-          SiPustaka
+        <Link to="/" aria-label="SiPustaka Beranda">
+          <BrandLogo surface="cobalt" size="sm" />
         </Link>
         <Link
           to="/"
@@ -48,8 +49,8 @@ export function AuthLayout({ heading, subtitle, children }: AuthLayoutProps) {
       {/* Left Cobalt Brand Panel */}
       <aside className="hidden bg-[#1E439C] text-white lg:col-span-5 lg:flex lg:flex-col lg:justify-between lg:px-10 lg:pt-8">
         <div className="flex items-center justify-between">
-          <Link to="/" className="text-xl font-bold tracking-tight text-white">
-            SiPustaka
+          <Link to="/" aria-label="SiPustaka Beranda">
+            <BrandLogo surface="cobalt" />
           </Link>
           <Link
             to="/"

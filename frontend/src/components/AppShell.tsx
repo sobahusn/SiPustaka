@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BookOpen, ClipboardList, History, Home, LogOut } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import {
   AnimatedSidebar,
   AnimatedSidebarContent,
@@ -56,8 +57,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         panelClassName="bg-[#1E439C] text-white border-[#2B52B3]"
       >
         <AnimatedSidebarHeader className="px-4 py-5">
-          <Link to="/" className="truncate text-lg font-bold tracking-tight text-white">
-            SiPustaka
+          <Link to="/" aria-label="SiPustaka Beranda" className="truncate">
+            <BrandLogo surface="cobalt" />
           </Link>
         </AnimatedSidebarHeader>
 
@@ -116,8 +117,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AnimatedSidebarInset className="bg-[#F4F6FA]">
         <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-[#E2E8F0] bg-[#1E439C] px-4 text-white md:hidden">
           <AnimatedSidebarTrigger className="rounded-lg border border-white/20 bg-[#2B52B3] p-1.5 text-white hover:bg-white/15" />
-          <Link to="/" className="text-sm font-bold text-white">
-            SiPustaka
+          <Link to="/" aria-label="SiPustaka Beranda">
+            <BrandLogo surface="cobalt" size="sm" />
           </Link>
         </header>
 

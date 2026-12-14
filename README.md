@@ -20,6 +20,12 @@ SiPustaka adalah aplikasi web manajemen perpustakaan untuk mengelola katalog buk
 | Frontend UI | React 19, TypeScript, Vite, Tailwind CSS v4, beUI (`drawer`, `morphing-modal`, `tabs`, `animated-toast-stack`), Lucide Icons |
 | Orkestrasi Monorepo | Bun, concurrently |
 
+## Arsitektur Caching dan Performa
+
+- Cache sisi klien (`frontend/src/lib/cache.ts` dan `frontend/src/hooks/useCachedQuery.ts`): menyimpan respons ke `sessionStorage` dan memori agar refresh (`F5`) merender data langsung tanpa request `GET` ulang, sekaligus menduplikasi request `GET` bersamaan.
+- Surgical In-Place Cache Patching: setiap mutasi (`POST /loans`, `PUT /loans/{id}/return`, `PUT /loans/{id}/extend`, `POST /books`, `PUT /books/{id}`, `DELETE /books/{id}`, `POST /reservations`, `PATCH /users/{id}/toggle-status`) mengembalikan payload lengkap beserta delta stok sehingga state React, cache klien, dan ringkasan statistik diperbarui di tempat tanpa memicu `GET` refetch.
+- Cache sisi server (`backend/app/cache.py`): cache TTL in-memory dengan patching tertarget (`patch_book_in_cache`, `patch_book_stock_in_cache`, `remove_book_from_cache`, `patch_stats_delta`), header `ETag` (`304 Not Modified`), `Cache-Control: public, max-age=60, stale-while-revalidate=120`, serta `selectinload` untuk mencegah N+1 query pada SQLModel.
+
 ## Struktur Direktori
 
 ```text
@@ -31,6 +37,7 @@ sipustaka/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py
+│   │   ├── cache.py
 │   │   ├── database.py
 │   │   ├── models.py
 │   │   ├── schemas.py
@@ -49,19 +56,30 @@ sipustaka/
 │   ├── .env.example
 │   └── pyproject.toml
 └── frontend/
+    ├── public/
+    │   ├── apple-touch-icon.png
+    │   ├── favicon.ico
+    │   ├── favicon.svg
+    │   ├── icon-192.png
+    │   ├── icon-512.png
+    │   └── site.webmanifest
     ├── src/
     │   ├── components/
     │   │   ├── AppShell.tsx
     │   │   ├── AuthLayout.tsx
+    │   │   ├── BrandLogo.tsx
     │   │   ├── ProtectedRoute.tsx
     │   │   ├── motion/
     │   │   └── ui/
     │   ├── context/
     │   │   ├── AuthContext.tsx
     │   │   └── ToastContext.tsx
+    │   ├── hooks/
+    │   │   └── useCachedQuery.ts
     │   ├── lib/
     │   │   ├── api.ts
     │   │   ├── bookUtils.ts
+    │   │   ├── cache.ts
     │   │   └── utils.ts
     │   ├── pages/
     │   │   ├── AdminDashboardPage.tsx
@@ -73,6 +91,7 @@ sipustaka/
     │   ├── types/
     │   │   └── index.ts
     │   └── App.tsx
+    ├── index.html
     ├── netlify.toml
     ├── .env.example
     └── package.json

@@ -1,0 +1,21 @@
+{
+  "name": "SiPustaka",
+  "short_name": "SiPustaka",
+  "description": "Sistem Informasi Manajemen Perpustakaan Berbasis Web",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1E439C",
+  "background_color": "#F4F6FA",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
