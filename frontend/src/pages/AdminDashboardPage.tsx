@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppShell } from "@/components/AppShell";
+import { DueDateTimelinePanel } from "@/components/DueDateTimelinePanel";
 import { Button as MotionButton } from "@/components/motion/button/base";
 import {
   Tabs,
@@ -58,41 +59,6 @@ interface BookFormState {
   stok_total: number;
   stok_tersedia: number;
   category_id: number;
-}
-
-function toIsoDateLocal(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function getTimelineDays(): { iso: string; label: string; isToday: boolean }[] {
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "Mei",
-    "Jun",
-    "Jul",
-    "Agu",
-    "Sep",
-    "Okt",
-    "Nov",
-    "Des",
-  ];
-  const base = new Date();
-  base.setHours(0, 0, 0, 0);
-  return Array.from({ length: 12 }).map((_, idx) => {
-    const d = new Date(base);
-    d.setDate(base.getDate() + idx);
-    return {
-      iso: toIsoDateLocal(d),
-      label: idx === 0 ? "Hari ini" : `${d.getDate()} ${months[d.getMonth()]}`,
-      isToday: idx === 0,
-    };
-  });
 }
 
 function getRemainingLabel(dueDateStr: string): {
@@ -186,7 +152,6 @@ export function AdminDashboardPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
-  const timelineDays = useMemo(() => getTimelineDays(), []);
   const q = searchQuery.trim().toLowerCase();
 
   const activeLoans = useMemo(
@@ -260,6 +225,24 @@ export function AdminDashboardPage() {
     } catch (err) {
       notify(
         "Gagal memproses pengembalian",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
+    }
+  };
+
+  const handleExtendLoan = async (loanId: number) => {
+    try {
+      const res = await api.loans.extend(loanId);
+      upsertLoanInCache(res.loan);
+      notify(
+        "Perpanjangan berhasil",
+        "Jatuh tempo peminjaman diperpanjang +7 hari.",
+        "success",
+      );
+    } catch (err) {
+      notify(
+        "Gagal memperpanjang",
         err instanceof Error ? err.message : undefined,
         "error",
       );
@@ -502,60 +485,11 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 12-Day Due-Date Timeline */}
-      <section className="mb-6 rounded-xl border border-[#E2E8F0] bg-white p-5">
-        <h2 className="mb-4 text-sm font-bold text-[#111827]">
-          Jatuh tempo 12 hari ke depan
-        </h2>
-
-        <div className="overflow-x-auto">
-          <div className="grid min-w-230 grid-cols-12 gap-2">
-            {timelineDays.map((day) => {
-              const dueLoans = activeLoans.filter(
-                (l) => l.tanggal_jatuh_tempo === day.iso,
-              );
-              return (
-                <div
-                  key={day.iso}
-                  className={cn(
-                    "min-h-37 rounded-lg p-2",
-                    day.isToday ? "bg-[#E8EEFB]" : "bg-[#F4F6FA]",
-                  )}
-                >
-                  <div className="mb-2 text-[11px] font-semibold text-[#111827]">
-                    {day.label}
-                  </div>
-                  <div className="space-y-1.5">
-                    {dueLoans.map((ln) => {
-                      const isOverdue = ln.status === "terlambat";
-                      return (
-                        <div
-                          key={ln.id}
-                          className={cn(
-                            "rounded-md p-1.5 text-[10px] leading-tight",
-                            isOverdue
-                              ? "bg-[#FEE2E2] text-[#991B1B]"
-                              : "bg-[#B5C7F2] text-[#111827]",
-                          )}
-                        >
-                          <div className="font-bold">
-                            {ln.book_judul
-                              ? getShortBookTitle(ln.book_judul)
-                              : "Buku"}
-                          </div>
-                          <div className="mt-0.5 truncate text-[10px] opacity-85">
-                            {ln.user_nama}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+      <DueDateTimelinePanel
+        activeLoans={activeLoans}
+        onReturn={handleReturnBook}
+        onExtend={handleExtendLoan}
+      />
 
       {/* Middle 2-Column Action Area */}
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
