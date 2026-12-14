@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { BookOpen, ClipboardList, History, Home, LogOut } from 'lucide-react'
+import { BookOpen, ClipboardList, History, Home, LogOut, Menu, X } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '@/components/BrandLogo'
 import {
   AnimatedSidebar,
+  AnimatedSidebarClose,
   AnimatedSidebarContent,
   AnimatedSidebarFooter,
   AnimatedSidebarGroup,
@@ -56,10 +57,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="border-r-0 bg-[#1E439C] text-white"
         panelClassName="bg-[#1E439C] text-white border-[#2B52B3]"
       >
-        <AnimatedSidebarHeader className="px-4 py-5">
+        <AnimatedSidebarHeader className="flex flex-row items-center justify-between px-4 py-5">
           <Link to="/" aria-label="SiPustaka Beranda" className="truncate">
             <BrandLogo surface="cobalt" />
           </Link>
+          <AnimatedSidebarClose
+            aria-label="Tutup menu navigasi"
+            className="h-8 w-8 rounded-lg text-white hover:bg-[#2B52B3] md:hidden"
+          >
+            <X className="h-4 w-4 text-white" />
+          </AnimatedSidebarClose>
         </AnimatedSidebarHeader>
 
         <AnimatedSidebarContent className="px-2">
@@ -115,8 +122,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </AnimatedSidebar>
 
       <AnimatedSidebarInset className="bg-[#F4F6FA]">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-[#E2E8F0] bg-[#1E439C] px-4 text-white md:hidden">
-          <AnimatedSidebarTrigger className="rounded-lg border border-white/20 bg-[#2B52B3] p-1.5 text-white hover:bg-white/15" />
+        <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#1E439C] px-4 py-3 text-white md:hidden">
+          <AnimatedSidebarTrigger
+            aria-label="Buka navigasi"
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-white/20 bg-[#2B52B3] text-white hover:bg-[#3560C9]"
+          >
+            <Menu className="h-5 w-5 stroke-[2.2] text-white" />
+          </AnimatedSidebarTrigger>
           <Link to="/" aria-label="SiPustaka Beranda">
             <BrandLogo surface="cobalt" size="sm" />
           </Link>

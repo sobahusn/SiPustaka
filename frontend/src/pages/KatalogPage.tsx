@@ -186,7 +186,7 @@ export function KatalogPage() {
                       Tidak ada judul cocok
                     </div>
                   ) : (
-                    <div className="border-b-[6px] border-[#1E439C]">
+                    <div className="overflow-x-auto border-b-[6px] border-[#1E439C] px-1">
                       <Bookshelf
                         books={shelfItems}
                         value={activeSpineId}

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { MapPin, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MapPin, Menu, Search, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '@/components/BrandLogo'
@@ -77,6 +77,26 @@ export function HomePage() {
   const [page, setPage] = useState(1)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    const onPointerDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onPointerDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onPointerDown)
+    }
+  }, [mobileMenuOpen])
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -125,13 +145,14 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#F4F6FA] text-[#111827]">
-      <header className="bg-[#1E439C] text-white">
+      <header ref={headerRef} className="bg-[#1E439C] text-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/" aria-label="SiPustaka Beranda">
             <BrandLogo surface="cobalt" />
           </Link>
 
-          <nav className="flex items-center gap-3 whitespace-nowrap text-xs sm:gap-5 sm:text-sm">
+          {/* Desktop navigation */}
+          <nav className="hidden items-center gap-5 whitespace-nowrap text-sm md:flex">
             <a
               href="#katalog"
               className="text-[#DCE5F9] underline-offset-4 hover:text-white hover:underline"
@@ -148,20 +169,83 @@ export function HomePage() {
             {user ? (
               <Link
                 to={user.role === 'admin' ? '/admin' : '/katalog'}
-                className="rounded-full bg-white px-4 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB] sm:px-5 sm:py-2"
+                className="rounded-full bg-white px-5 py-2 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB]"
               >
                 Dashboard
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="rounded-full bg-white px-4 py-1.5 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB] sm:px-5 sm:py-2"
+                className="rounded-full bg-white px-5 py-2 font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB]"
               >
                 Login
               </Link>
             )}
           </nav>
+
+          {/* Mobile compact CTA + hamburger toggle */}
+          <div className="flex items-center gap-2.5 md:hidden">
+            {user ? (
+              <Link
+                to={user.role === 'admin' ? '/admin' : '/katalog'}
+                className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB]"
+              >
+                Dashboard
+              </Link>
+            ) : (
+              <Link
+                to="/login"
+                className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#1E439C] transition-colors hover:bg-[#E8EEFB]"
+              >
+                Login
+              </Link>
+            )}
+
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#2B52B3] text-white transition-colors hover:bg-[#3560C9]"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5 text-white" />
+              ) : (
+                <Menu className="h-5 w-5 text-white" />
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile hamburger dropdown panel */}
+        {mobileMenuOpen && (
+          <div className="space-y-2 border-t border-white/15 bg-[#1E439C] px-4 py-3 md:hidden">
+            <a
+              href="#katalog"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block rounded-lg px-3 py-2 text-sm font-medium text-[#DCE5F9] hover:bg-[#2B52B3] hover:text-white"
+            >
+              Katalog
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false)
+                setGuideOpen(true)
+              }}
+              className="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-[#DCE5F9] hover:bg-[#2B52B3] hover:text-white"
+            >
+              Panduan pinjam
+            </button>
+            <Link
+              to={user ? (user.role === 'admin' ? '/admin' : '/katalog') : '/login'}
+              onClick={() => setMobileMenuOpen(false)}
+              className="block rounded-lg px-3 py-2 text-sm font-semibold text-white hover:bg-[#2B52B3]"
+            >
+              {user ? 'Buka Dashboard' : 'Masuk / Daftar anggota'}
+            </Link>
+          </div>
+        )}
 
         <div className="mx-auto max-w-3xl px-4 pb-6 pt-8 text-center sm:px-6">
           <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
