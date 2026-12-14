@@ -6,13 +6,13 @@
 
 ## Tech Stack
 
-| Layer | Teknologi |
-| :--- | :--- |
-| **Backend API** | FastAPI, SQLModel, Pydantic v2, Uvicorn |
-| **Database** | NeonDB (Serverless PostgreSQL) + `psycopg2-binary` (`pool_pre_ping`, `pool_recycle=300`) |
-| **Keamanan** | Bcrypt (`passlib`), PyJWT (Access & Refresh Token), RBAC (`admin`/`member`), `slowapi` (Rate Limit 5 req/menit), Security Headers Middleware |
-| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS v4, beUI (`drawer`, `morphing-modal`, `tabs`, `animated-toast-stack`), Lucide Icons |
-| **Orkestrasi** | Bun + `concurrently` (Root Monorepo Runner) |
+| Layer           | Teknologi                                                                                                                                    |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Backend API** | FastAPI, SQLModel, Pydantic v2, Uvicorn                                                                                                      |
+| **Database**    | NeonDB (Serverless PostgreSQL) + `psycopg2-binary` (`pool_pre_ping`, `pool_recycle=300`)                                                     |
+| **Keamanan**    | Bcrypt (`passlib`), PyJWT (Access & Refresh Token), RBAC (`admin`/`member`), `slowapi` (Rate Limit 5 req/menit), Security Headers Middleware |
+| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS v4, beUI (`drawer`, `morphing-modal`, `tabs`, `animated-toast-stack`), Lucide Icons                 |
+| **Orkestrasi**  | Bun + `concurrently` (Root Monorepo Runner)                                                                                                  |
 
 ---
 
@@ -60,26 +60,32 @@ sipustaka/
 ## Quick Start (1-Command Setup & Run)
 
 1. **Salin template environment:**
+
    ```bash
    cp backend/.env.example backend/.env
    cp frontend/.env.example frontend/.env
    ```
+
    Sesuaikan `DATABASE_URL` dan `SECRET_KEY` di `backend/.env`.
 
 2. **Install seluruh dependensi (root, backend, frontend):**
+
    ```bash
    bun run install:all
    ```
 
 3. **Isi data awal & skenario denda UAS:**
+
    ```bash
    bun run seed
    ```
 
 4. **Jalankan Backend (`:8000`) & Frontend (`:5173`) secara bersamaan:**
+
    ```bash
    bun run dev
    ```
+
    - Frontend: `http://localhost:5173`
    - Backend Swagger UI: `http://localhost:8000/docs`
 
@@ -157,24 +163,24 @@ erDiagram
 
 ## Ringkasan Endpoint API
 
-| Modul | Method & Path | Akses | Keterangan |
-| :--- | :--- | :--- | :--- |
-| **Auth** | `POST /auth/register` | Publik | Registrasi anggota baru (password >= 8 karakter) |
-| | `POST /auth/login` | Publik (5/min) | Login JWT + rate limiting `slowapi` |
-| | `GET /auth/me` | Authenticated | Profil pengguna aktif |
-| | `PUT /auth/change-password` | Authenticated | Ubah password terverifikasi Bcrypt |
-| **Katalog** | `GET /books` | Publik/Member | Pencarian judul/penulis/ISBN, filter kategori, stok & paginasi |
-| | `POST/PUT/DELETE /books` | Admin | CRUD koleksi buku & lokasi rak |
-| | `GET /categories`, `POST/PUT/DELETE` | Publik / Admin | Manajemen kategori buku |
-| **Anggota** | `GET /users`, `PATCH /users/{id}/toggle-status` | Admin | Daftar anggota & suspend/aktivasi akun |
-| **Sirkulasi** | `GET /loans`, `POST /loans` | Member / Admin | Riwayat & transaksi peminjaman (maks. 3 buku aktif) |
-| | `PUT /loans/{id}/extend` | Owner / Admin | Perpanjang jatuh tempo +7 hari (1x jika belum terlambat) |
-| | `PUT /loans/{id}/return` | Admin | Pengembalian & hitung denda otomatis (`Rp 2.000/hari`) |
-| | `PATCH /loans/{id}/pay-fine` | Admin | Pelunasan denda keterlambatan |
-| **Booking** | `POST /reservations`, `PUT /reservations/{id}/cancel` | Member | Booking buku online & pembatalan |
-| | `PUT /reservations/{id}/approve` | Admin | Konversi booking menjadi peminjaman aktif |
-| **Laporan** | `GET /reports/summary` | Admin | Ringkasan KPI dashboard |
-| | `GET /reports/export-csv` | Admin | Ekspor laporan sirkulasi ke file CSV |
+| Modul         | Method & Path                                         | Akses          | Keterangan                                                     |
+| :------------ | :---------------------------------------------------- | :------------- | :------------------------------------------------------------- |
+| **Auth**      | `POST /auth/register`                                 | Publik         | Registrasi anggota baru (password >= 8 karakter)               |
+|               | `POST /auth/login`                                    | Publik (5/min) | Login JWT + rate limiting `slowapi`                            |
+|               | `GET /auth/me`                                        | Authenticated  | Profil pengguna aktif                                          |
+|               | `PUT /auth/change-password`                           | Authenticated  | Ubah password terverifikasi Bcrypt                             |
+| **Katalog**   | `GET /books`                                          | Publik/Member  | Pencarian judul/penulis/ISBN, filter kategori, stok & paginasi |
+|               | `POST/PUT/DELETE /books`                              | Admin          | CRUD koleksi buku & lokasi rak                                 |
+|               | `GET /categories`, `POST/PUT/DELETE`                  | Publik / Admin | Manajemen kategori buku                                        |
+| **Anggota**   | `GET /users`, `PATCH /users/{id}/toggle-status`       | Admin          | Daftar anggota & suspend/aktivasi akun                         |
+| **Sirkulasi** | `GET /loans`, `POST /loans`                           | Member / Admin | Riwayat & transaksi peminjaman (maks. 3 buku aktif)            |
+|               | `PUT /loans/{id}/extend`                              | Owner / Admin  | Perpanjang jatuh tempo +7 hari (1x jika belum terlambat)       |
+|               | `PUT /loans/{id}/return`                              | Admin          | Pengembalian & hitung denda otomatis (`Rp 2.000/hari`)         |
+|               | `PATCH /loans/{id}/pay-fine`                          | Admin          | Pelunasan denda keterlambatan                                  |
+| **Booking**   | `POST /reservations`, `PUT /reservations/{id}/cancel` | Member         | Booking buku online & pembatalan                               |
+|               | `PUT /reservations/{id}/approve`                      | Admin          | Konversi booking menjadi peminjaman aktif                      |
+| **Laporan**   | `GET /reports/summary`                                | Admin          | Ringkasan KPI dashboard                                        |
+|               | `GET /reports/export-csv`                             | Admin          | Ekspor laporan sirkulasi ke file CSV                           |
 
 ---
 
@@ -194,8 +200,8 @@ erDiagram
 
 ## Akun Demo UAS
 
-| Peran | Email | Password | Keterangan |
-| :--- | :--- | :--- | :--- |
-| **Admin / Pustakawan** | `admin@sipustaka.ac.id` | `Admin123!` | Akses penuh portal admin, sirkulasi, anggota & ekspor CSV |
-| **Anggota 1** | `budi@mahasiswa.ac.id` | `Member123!` | Memiliki 1 pinjaman selesai & 1 pinjaman aktif |
-| **Anggota 2** | `siti@mahasiswa.ac.id` | `Member123!` | Memiliki 1 pinjaman terlambat 3 hari (simulasi denda Rp 6.000) & 1 booking menunggu |
+| Peran                  | Email                   | Password     | Keterangan                                                                          |
+| :--------------------- | :---------------------- | :----------- | :---------------------------------------------------------------------------------- |
+| **Admin / Pustakawan** | `admin@sipustaka.ac.id` | `Admin123!`  | Akses penuh portal admin, sirkulasi, anggota & ekspor CSV                           |
+| **Anggota 1**          | `budi@mahasiswa.ac.id`  | `Member123!` | Memiliki 1 pinjaman selesai & 1 pinjaman aktif                                      |
+| **Anggota 2**          | `siti@mahasiswa.ac.id`  | `Member123!` | Memiliki 1 pinjaman terlambat 3 hari (simulasi denda Rp 6.000) & 1 booking menunggu |
