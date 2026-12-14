@@ -42,7 +42,7 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
             transition={{ duration: reduce ? 0 : 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white text-[#111827]"
+            className="relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white text-[#111827] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <div className="flex items-center justify-between bg-[#1E439C] px-6 py-4 text-white">
               <div>
@@ -63,8 +63,8 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
               </button>
             </div>
 
-            <div className="space-y-4 p-6 text-xs leading-relaxed text-[#111827]">
-              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
+            <div className="space-y-2.5 p-5 text-xs leading-relaxed text-[#111827]">
+              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3">
                 <h3 className="font-bold text-[#1E439C]">1. Syarat Keanggotaan</h3>
                 <p className="mt-1 text-[#475569]">
                   Wajib terdaftar sebagai mahasiswa, dosen, atau staf aktif menggunakan NIM/NIP dan
@@ -72,7 +72,7 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
                 </p>
               </section>
 
-              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
+              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3">
                 <h3 className="font-bold text-[#1E439C]">2. Batas dan Durasi Peminjaman</h3>
                 <p className="mt-1 text-[#475569]">
                   Maksimal <strong>3 judul buku</strong> aktif dalam waktu bersamaan dengan masa
@@ -80,7 +80,7 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
                 </p>
               </section>
 
-              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
+              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3">
                 <h3 className="font-bold text-[#1E439C]">3. Prosedur Peminjaman dan Booking</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-[#475569]">
                   <li>
@@ -94,7 +94,7 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
                 </ul>
               </section>
 
-              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
+              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3">
                 <h3 className="font-bold text-[#1E439C]">4. Perpanjangan Tenggat Waktu</h3>
                 <p className="mt-1 text-[#475569]">
                   Peminjaman dapat diperpanjang <strong>1 kali (+7 hari)</strong> melalui menu{' '}
@@ -103,7 +103,7 @@ export function PanduanPinjamModal({ open, onClose }: PanduanPinjamModalProps) {
                 </p>
               </section>
 
-              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
+              <section className="rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3">
                 <h3 className="font-bold text-[#1E439C]">5. Pengembalian dan Sanksi Keterlambatan</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-[#475569]">
                   <li>
