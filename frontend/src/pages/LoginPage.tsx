@@ -39,12 +39,6 @@ export function LoginPage() {
     }
   }
 
-  const fillDemo = (demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail)
-    setPassword(demoPassword)
-    setError(null)
-  }
-
   return (
     <AuthLayout
       heading="Masuk ke SiPustaka"
@@ -118,26 +112,6 @@ export function LoginPage() {
           {submitting ? 'Memproses...' : 'Masuk'}
         </button>
       </form>
-
-      <div className="mt-5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FA] p-3.5">
-        <p className="mb-2.5 text-xs font-semibold text-[#111827]">Akun demo uji coba</p>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemo('admin@sipustaka.ac.id', 'Admin123!')}
-            className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#111827] transition-colors hover:border-[#1E439C] hover:text-[#1E439C]"
-          >
-            Admin Pustakawan
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo('siti@mahasiswa.ac.id', 'Member123!')}
-            className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#111827] transition-colors hover:border-[#1E439C] hover:text-[#1E439C]"
-          >
-            Anggota
-          </button>
-        </div>
-      </div>
 
       <p className="mt-5 text-center text-xs text-[#64748B]">
         Belum punya akun anggota?{' '}
