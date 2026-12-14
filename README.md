@@ -1,102 +1,100 @@
-# SiPustaka — Sistem Informasi Manajemen Perpustakaan Berbasis Web
+# SiPustaka: Sistem Informasi Manajemen Perpustakaan Berbasis Web
 
-**SiPustaka** adalah aplikasi manajemen perpustakaan modern berbasis monorepo dengan arsitektur **FastAPI + SQLModel + NeonDB (Serverless PostgreSQL)** di sisi backend dan **React + TypeScript + Tailwind CSS v4 + beUI** di sisi frontend. Dirancang dengan keamanan berlapis (Bcrypt, JWT, RBAC, rate limiting, CORS dinamis, dan security headers) serta alur sirkulasi lengkap (katalog, peminjaman, perpanjangan, denda keterlambatan otomatis, booking online, dan laporan MIS CSV).
+SiPustaka adalah aplikasi web manajemen perpustakaan untuk mengelola katalog buku, sirkulasi peminjaman, perpanjangan tenggat, perhitungan denda keterlambatan sebesar Rp 2.000 per hari, booking online, serta ekspor laporan sirkulasi dalam format CSV. Backend dibangun dengan FastAPI, SQLModel, dan NeonDB PostgreSQL, sedangkan frontend dibangun dengan React, TypeScript, Tailwind CSS v4, dan beUI.
 
----
+## Tampilan dan Halaman Utama
+
+- `/` (Beranda publik OPAC): pencarian buku berdasarkan judul, penulis, ISBN, atau kategori, statistik koleksi langsung dari database, daftar terbitan terbaru, serta jam operasional dan aturan pinjam di footer.
+- `/katalog` (Rak buku interaktif): visualisasi punggung buku per kategori, lokasi rak, rasio ketersediaan eksemplar, dan tombol booking buku bagi anggota.
+- `/admin` (Meja pustakawan): ringkasan 5 indikator sirkulasi, linimasa jatuh tempo 12 hari ke depan, pemrosesan peminjaman dan pengembalian buku, manajemen koleksi, status anggota, serta ekspor laporan CSV.
+- `/riwayat` (Riwayat anggota): daftar pinjaman aktif, perpanjangan tenggat 7 hari, status denda, dan daftar booking.
+- `/login` dan `/register` (Autentikasi): halaman masuk dan pendaftaran anggota baru dengan tata letak dua kolom yang terhubung ke katalog publik.
 
 ## Tech Stack
 
-| Layer           | Teknologi                                                                                                                                    |
-| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Backend API** | FastAPI, SQLModel, Pydantic v2, Uvicorn                                                                                                      |
-| **Database**    | NeonDB (Serverless PostgreSQL) + `psycopg2-binary` (`pool_pre_ping`, `pool_recycle=300`)                                                     |
-| **Keamanan**    | Bcrypt (`passlib`), PyJWT (Access & Refresh Token), RBAC (`admin`/`member`), `slowapi` (Rate Limit 5 req/menit), Security Headers Middleware |
-| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS v4, beUI (`drawer`, `morphing-modal`, `tabs`, `animated-toast-stack`), Lucide Icons                 |
-| **Orkestrasi**  | Bun + `concurrently` (Root Monorepo Runner)                                                                                                  |
-
----
+| Layer | Teknologi |
+| :--- | :--- |
+| Backend API | FastAPI, SQLModel, Pydantic v2, Uvicorn |
+| Database | NeonDB PostgreSQL, psycopg2-binary (`pool_pre_ping`, `pool_recycle=300`) |
+| Autentikasi & Keamanan | passlib[bcrypt], PyJWT (Access & Refresh Token), RBAC (`admin` / `member`), slowapi (5 req/menit), Security Headers Middleware |
+| Frontend UI | React 19, TypeScript, Vite, Tailwind CSS v4, beUI (`drawer`, `morphing-modal`, `tabs`, `animated-toast-stack`), Lucide Icons |
+| Orkestrasi Monorepo | Bun, concurrently |
 
 ## Struktur Direktori
 
 ```text
 sipustaka/
-├── package.json              # Root scripts (concurrently: dev, install:all, seed, build)
-├── README.md                 # Dokumentasi proyek, ERD, deployment & akun demo
+├── package.json
+├── README.md
+├── neon.ts
 ├── .gitignore
 ├── backend/
 │   ├── app/
-│   │   ├── main.py           # Entry point FastAPI, CORS, rate limiter & security headers
-│   │   ├── database.py       # Koneksi NeonDB PostgreSQL & session generator
-│   │   ├── models.py         # 5 tabel relasional SQLModel
-│   │   ├── schemas.py        # Skema validasi request/response Pydantic
-│   │   ├── security.py       # Bcrypt, JWT, RBAC & slowapi limiter
-│   │   └── routers/          # auth, books, categories, users, loans, reservations, reports
-│   ├── seed.py               # Seeder idempoten akun demo & skenario denda UAS
-│   ├── Procfile              # Konfigurasi start production backend
-│   ├── .env.example          # Template environment backend
-│   └── pyproject.toml        # Dependensi Python (uv)
+│   │   ├── main.py
+│   │   ├── database.py
+│   │   ├── models.py
+│   │   ├── schemas.py
+│   │   ├── security.py
+│   │   └── routers/
+│   │       ├── auth.py
+│   │       ├── books.py
+│   │       ├── categories.py
+│   │       ├── loans.py
+│   │       ├── public.py
+│   │       ├── reports.py
+│   │       ├── reservations.py
+│   │       └── users.py
+│   ├── seed.py
+│   ├── Procfile
+│   ├── .env.example
+│   └── pyproject.toml
 └── frontend/
     ├── src/
-    │   ├── components/       # Navbar, ProtectedRoute, ui/, motion/ (beUI)
-    │   ├── context/          # AuthContext, ToastContext
-    │   ├── lib/              # api.ts (JWT interceptor & 401 auto-logout), utils.ts
-    │   ├── pages/            # Login, Register, Katalog, Riwayat, AdminDashboard
+    │   ├── components/
+    │   │   ├── AppShell.tsx
+    │   │   ├── AuthLayout.tsx
+    │   │   ├── ProtectedRoute.tsx
+    │   │   ├── motion/
+    │   │   └── ui/
+    │   ├── context/
+    │   │   ├── AuthContext.tsx
+    │   │   └── ToastContext.tsx
+    │   ├── lib/
+    │   │   ├── api.ts
+    │   │   ├── bookUtils.ts
+    │   │   └── utils.ts
+    │   ├── pages/
+    │   │   ├── AdminDashboardPage.tsx
+    │   │   ├── HomePage.tsx
+    │   │   ├── KatalogPage.tsx
+    │   │   ├── LoginPage.tsx
+    │   │   ├── RegisterPage.tsx
+    │   │   └── RiwayatPage.tsx
+    │   ├── types/
+    │   │   └── index.ts
     │   └── App.tsx
-    ├── netlify.toml          # Konfigurasi SPA deployment Netlify
-    ├── .env.example          # Template VITE_API_URL
+    ├── netlify.toml
+    ├── .env.example
     └── package.json
 ```
 
----
+## Quick Start (Menjalankan Proyek Secara Lokal)
 
-## Prasyarat
-
-- **Bun** (`>= 1.1`) atau **Node.js** (`>= 20`)
-- **Python** (`>= 3.12`) & **uv** (`https://docs.astral.sh/uv/`)
-- Akun **NeonDB** (untuk PostgreSQL production; secara default development lokal fallback ke SQLite jika `DATABASE_URL` belum diisi)
-
----
-
-## Quick Start (1-Command Setup & Run)
-
-1. **Salin template environment:**
-
+1. Salin file konfigurasi `.env.example` menjadi `.env` di folder `backend` dan `frontend`, lalu sesuaikan `DATABASE_URL` dan `SECRET_KEY` pada `backend/.env`:
    ```bash
    cp backend/.env.example backend/.env
    cp frontend/.env.example frontend/.env
    ```
+2. Jalankan `bun run install:all` dari folder root untuk memasang seluruh dependensi.
+3. Jalankan `bun run seed` untuk membuat tabel database dan mengisi akun demo.
+4. Jalankan `bun run dev` untuk menyalakan server FastAPI (`http://localhost:8000`) dan Vite (`http://localhost:5173`) secara bersamaan.
 
-   Sesuaikan `DATABASE_URL` dan `SECRET_KEY` di `backend/.env`.
+Perintah tambahan yang tersedia di `package.json` root:
+- `bun run dev:backend`: menjalankan backend FastAPI saja pada port `8000`.
+- `bun run dev:frontend`: menjalankan frontend Vite saja pada port `5173`.
+- `bun run build`: menjalankan pengecekan TypeScript dan build produksi frontend ke folder `frontend/dist`.
 
-2. **Install seluruh dependensi (root, backend, frontend):**
-
-   ```bash
-   bun run install:all
-   ```
-
-3. **Isi data awal & skenario denda UAS:**
-
-   ```bash
-   bun run seed
-   ```
-
-4. **Jalankan Backend (`:8000`) & Frontend (`:5173`) secara bersamaan:**
-
-   ```bash
-   bun run dev
-   ```
-
-   - Frontend: `http://localhost:5173`
-   - Backend Swagger UI: `http://localhost:8000/docs`
-
-5. **Build Production Frontend:**
-   ```bash
-   bun run build
-   ```
-
----
-
-## Entity Relationship Diagram (NeonDB PostgreSQL)
+## Skema Basis Data RDBMS (NeonDB PostgreSQL)
 
 ```mermaid
 erDiagram
@@ -159,49 +157,50 @@ erDiagram
     }
 ```
 
----
+| Tabel | Kunci Utama & Asing | Fungsi dalam Sistem |
+| :--- | :--- | :--- |
+| `users` | PK `id`, UK `nim_nip`, UK `email` | Menyimpan akun admin dan anggota beserta status aktif (`is_active`). |
+| `categories` | PK `id`, UK `nama_kategori` | Menyimpan daftar kategori koleksi buku. |
+| `books` | PK `id`, UK `isbn`, FK `category_id` | Menyimpan metadata buku, lokasi rak, stok total, dan stok tersedia. |
+| `loans` | PK `id`, UK `kode_transaksi`, FK `user_id`, FK `book_id` | Mencatat transaksi peminjaman, jatuh tempo, perpanjangan, dan denda. |
+| `reservations` | PK `id`, FK `user_id`, FK `book_id` | Mencatat antrean booking buku online sebelum diambil di meja pustakawan. |
 
-## Ringkasan Endpoint API
+## Daftar Endpoint API
 
-| Modul         | Method & Path                                         | Akses          | Keterangan                                                     |
-| :------------ | :---------------------------------------------------- | :------------- | :------------------------------------------------------------- |
-| **Auth**      | `POST /auth/register`                                 | Publik         | Registrasi anggota baru (password >= 8 karakter)               |
-|               | `POST /auth/login`                                    | Publik (5/min) | Login JWT + rate limiting `slowapi`                            |
-|               | `GET /auth/me`                                        | Authenticated  | Profil pengguna aktif                                          |
-|               | `PUT /auth/change-password`                           | Authenticated  | Ubah password terverifikasi Bcrypt                             |
-| **Katalog**   | `GET /books`                                          | Publik/Member  | Pencarian judul/penulis/ISBN, filter kategori, stok & paginasi |
-|               | `POST/PUT/DELETE /books`                              | Admin          | CRUD koleksi buku & lokasi rak                                 |
-|               | `GET /categories`, `POST/PUT/DELETE`                  | Publik / Admin | Manajemen kategori buku                                        |
-| **Anggota**   | `GET /users`, `PATCH /users/{id}/toggle-status`       | Admin          | Daftar anggota & suspend/aktivasi akun                         |
-| **Sirkulasi** | `GET /loans`, `POST /loans`                           | Member / Admin | Riwayat & transaksi peminjaman (maks. 3 buku aktif)            |
-|               | `PUT /loans/{id}/extend`                              | Owner / Admin  | Perpanjang jatuh tempo +7 hari (1x jika belum terlambat)       |
-|               | `PUT /loans/{id}/return`                              | Admin          | Pengembalian & hitung denda otomatis (`Rp 2.000/hari`)         |
-|               | `PATCH /loans/{id}/pay-fine`                          | Admin          | Pelunasan denda keterlambatan                                  |
-| **Booking**   | `POST /reservations`, `PUT /reservations/{id}/cancel` | Member         | Booking buku online & pembatalan                               |
-|               | `PUT /reservations/{id}/approve`                      | Admin          | Konversi booking menjadi peminjaman aktif                      |
-| **Laporan**   | `GET /reports/summary`                                | Admin          | Ringkasan KPI dashboard                                        |
-|               | `GET /reports/export-csv`                             | Admin          | Ekspor laporan sirkulasi ke file CSV                           |
+| Modul | Method & Endpoint | Hak Akses | Keterangan |
+| :--- | :--- | :--- | :--- |
+| Publik | `GET /public/stats` | Publik | Mengembalikan jumlah eksemplar koleksi, judul tersedia, eksemplar siap dipinjam, dan anggota aktif. |
+| Auth | `POST /auth/register` | Publik | Mendaftarkan akun anggota baru dengan password minimal 8 karakter. |
+| Auth | `POST /auth/login` | Publik (5/menit) | Mengautentikasi pengguna dengan rate limiting `slowapi` dan mengeluarkan token JWT. |
+| Auth | `GET /auth/me` | Authenticated | Mengembalikan profil pengguna yang sedang masuk. |
+| Auth | `PUT /auth/change-password` | Authenticated | Memperbarui password setelah memverifikasi password lama dengan Bcrypt. |
+| Katalog | `GET /books` | Publik / Member | Mencari judul, penulis, atau ISBN, memfilter kategori dan ketersediaan, serta paginasi. |
+| Katalog | `GET /books/{id}` | Publik / Member | Mengambil detail satu buku berdasarkan ID. |
+| Katalog | `POST /books`, `PUT /books/{id}`, `DELETE /books/{id}` | Admin | Menambah, mengubah, dan menghapus data buku serta lokasi rak. |
+| Katalog | `GET /categories`, `POST /categories`, `PUT /categories/{id}`, `DELETE /categories/{id}` | Publik / Admin | Melihat daftar kategori dan mengelola kategori buku. |
+| Anggota | `GET /users`, `PATCH /users/{id}/toggle-status` | Admin | Melihat daftar anggota dan mengaktifkan atau menangguhkan akun. |
+| Sirkulasi | `GET /loans`, `POST /loans` | Member / Admin | Melihat riwayat pinjaman dan mencatat peminjaman baru (maksimal 3 buku aktif per anggota). |
+| Sirkulasi | `PUT /loans/{id}/extend` | Owner / Admin | Memperpanjang jatuh tempo selama 7 hari (berlaku 1 kali jika belum terlambat). |
+| Sirkulasi | `PUT /loans/{id}/return` | Admin | Memproses pengembalian buku dan menghitung denda otomatis (`Rp 2.000` per hari terlambat). |
+| Sirkulasi | `PATCH /loans/{id}/pay-fine` | Admin | Menandai denda keterlambatan sebagai lunas. |
+| Booking | `GET /reservations`, `POST /reservations`, `PUT /reservations/{id}/cancel` | Member / Admin | Melihat, membuat, dan membatalkan booking buku online. |
+| Booking | `PUT /reservations/{id}/approve` | Admin | Menyetujui booking menjadi transaksi peminjaman aktif. |
+| Laporan | `GET /reports/summary` | Admin | Mengambil ringkasan indikator dashboard admin. |
+| Laporan | `GET /reports/export-csv` | Admin | Mengunduh seluruh riwayat transaksi sirkulasi dalam format CSV. |
 
----
+## Panduan Deployment (NeonDB, FastAPI Cloud, dan Netlify)
 
-## Panduan Deployment (Netlify + NeonDB)
+1. Database (NeonDB):
+   Buat project PostgreSQL di Neon, salin connection string berakhiran `?sslmode=require`, masukkan ke `DATABASE_URL` pada `backend/.env`, lalu jalankan `bun run seed` untuk mengisi skema dan data awal.
+2. Backend (FastAPI Cloud):
+   Deploy folder `backend` menggunakan paket `fastapi[standard]` (`fastapi run app/main.py`) dan isi environment variables `DATABASE_URL`, `SECRET_KEY`, serta `CORS_ORIGINS=http://localhost:5173,https://<nama-app>.netlify.app`.
+3. Frontend (Netlify):
+   Hubungkan repositori GitHub dengan pengaturan `Base directory: frontend`, `Build command: bun run build`, dan `Publish directory: dist` (sesuai `frontend/netlify.toml`), serta isi environment variable `VITE_API_URL=https://<url-backend>.fastapicloud.dev`.
 
-1. **Database (NeonDB):**
-   - Buat project baru di [Neon](https://neon.tech) dan salin connection string PostgreSQL (`?sslmode=require`).
-2. **Backend (Railway / Render / Fly.io):**
-   - Gunakan `backend/Procfile` (`web: uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
-   - Set environment variables: `DATABASE_URL`, `SECRET_KEY`, dan `CORS_ORIGINS=https://<nama-app>.netlify.app`.
-   - Jalankan `uv run python seed.py` sekali untuk mengisi data awal.
-3. **Frontend (Netlify):**
-   - Hubungkan repositori ke Netlify (konfigurasi otomatis terbaca dari `frontend/netlify.toml`).
-   - Set environment variable `VITE_API_URL=https://<url-backend-anda>`.
+## Akun Demo
 
----
-
-## Akun Demo UAS
-
-| Peran                  | Email                   | Password     | Keterangan                                                                          |
-| :--------------------- | :---------------------- | :----------- | :---------------------------------------------------------------------------------- |
-| **Admin / Pustakawan** | `admin@sipustaka.ac.id` | `Admin123!`  | Akses penuh portal admin, sirkulasi, anggota & ekspor CSV                           |
-| **Anggota 1**          | `budi@mahasiswa.ac.id`  | `Member123!` | Memiliki 1 pinjaman selesai & 1 pinjaman aktif                                      |
-| **Anggota 2**          | `siti@mahasiswa.ac.id`  | `Member123!` | Memiliki 1 pinjaman terlambat 3 hari (simulasi denda Rp 6.000) & 1 booking menunggu |
+| Peran | Email | Password | Kondisi Data Awal |
+| :--- | :--- | :--- | :--- |
+| Admin / Pustakawan | `admin@sipustaka.ac.id` | `Admin123!` | Akses penuh ke meja pustakawan, katalog, anggota, dan ekspor CSV. |
+| Anggota 1 | `budi@mahasiswa.ac.id` | `Member123!` | Memiliki 1 pinjaman selesai tepat waktu dan 1 pinjaman aktif. |
+| Anggota 2 | `siti@mahasiswa.ac.id` | `Member123!` | Memiliki 1 pinjaman terlambat 3 hari (simulasi denda Rp 6.000) dan 1 booking menunggu. |
